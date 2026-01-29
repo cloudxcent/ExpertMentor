@@ -1,0 +1,79 @@
+{
+  "expo": {
+    "name": "Mentorxity",
+    "slug": "mentorxity",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "mentorxity",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/images/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "server"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-web-browser",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Mentorxity to access your camera for QR scanning and video calls."
+        }
+      ],
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Allow Mentorxity to access your microphone for voice calls.",
+          "cameraPermission": "Allow Mentorxity to access your camera for video calls."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "android": {
+      "versionCode": 1,
+      "package": "com.expertmentor.mentorxity",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
+      "minSdkVersion": 21,
+      "targetSdkVersion": 34,
+      "usesCleartextTraffic": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      }
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.expertmentor.mentorxity",
+      "buildNumber": "1.0.0",
+      "infoPlist": {
+        "NSCameraUsageDescription": "This app needs access to camera for QR scanning and video calls.",
+        "NSMicrophoneUsageDescription": "This app needs access to microphone for voice calls.",
+        "NSLocalNetworkUsageDescription": "This app needs access to local network for development.",
+        "NSPhotoLibraryUsageDescription": "This app needs access to your photo library.",
+        "NSPhotoLibraryAddUsageDescription": "This app needs to save photos to your library."
+      }
+    },
+    "description": "Connect with expert mentors for personalized guidance, coaching, and consultations through video calls and real-time chat.",
+    "owner": "expertmentor",
+    "runtimeVersion": "1.0.0"
+  }
+}

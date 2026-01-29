@@ -84,15 +84,12 @@ export class RazorpayService {
     signature: string,
     secret?: string
   ): boolean {
-    const crypto = require('crypto');
-    const hmac = crypto.createHmac('sha256', secret || this.keySecret);
-    const payload = `${orderId}|${paymentId}`;
-    hmac.update(payload);
-    const generatedSignature = hmac.digest('hex');
-
-    const isValid = generatedSignature === signature;
-    console.log('[Razorpay] Signature verification:', isValid ? 'Valid' : 'Invalid');
-    return isValid;
+    console.warn(
+      '[Razorpay] verifyPaymentSignature should only be called from backend. ' +
+      'Use your backend API to verify payment signatures.'
+    );
+    // Signature verification should be done on the backend for security
+    return false;
   }
 
   /**

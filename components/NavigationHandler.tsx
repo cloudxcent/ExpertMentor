@@ -12,7 +12,7 @@ export default function NavigationHandler() {
   const { user, isLoading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
-  const [profileExists, setProfileExists] = useState(false);
+  const [profileComplete, setProfileComplete] = useState(false);
   const profileCheckIntervalRef = useRef<any>(null);
 
   // Set up periodic profile check when user is logged in
@@ -23,7 +23,7 @@ export default function NavigationHandler() {
         clearInterval(profileCheckIntervalRef.current);
         profileCheckIntervalRef.current = null;
       }
-      setProfileExists(false);
+      setProfileComplete(false);
       return;
     }
 
@@ -32,10 +32,17 @@ export default function NavigationHandler() {
       try {
         const profileRef = doc(db, 'profiles', user.uid);
         const profileSnap = await getDoc(profileRef);
-        const exists = profileSnap.exists();
-        if (exists !== profileExists) {
-          console.log('[NavigationHandler] Profile status changed: exists =', exists);
-          setProfileExists(exists);
+        if (profileSnap.exists()) {
+          const isComplete = profileSnap.data().profileComplete === true;
+          if (isComplete !== profileComplete) {
+            console.log('[NavigationHandler] Profile status changed: profileComplete =', isComplete);
+            setProfileComplete(isComplete);
+          }
+        } else {
+          if (profileComplete) {
+            console.log('[NavigationHandler] Profile no longer exists');
+            setProfileComplete(false);
+          }
         }
       } catch (error) {
         console.error('[NavigationHandler] Error checking profile:', error);
@@ -57,10 +64,10 @@ export default function NavigationHandler() {
         profileCheckIntervalRef.current = null;
       }
     };
-  }, [user, segments, profileExists]);
+  }, [user, segments, profileComplete]);
 
   useEffect(() => {
-    console.log('[NavigationHandler] useEffect triggered - user:', user?.email || 'null', 'loading:', isLoading, 'profileExists:', profileExists);
+    console.log('[NavigationHandler] useEffect triggered - user:', user?.email || 'null', 'loading:', isLoading, 'profileComplete:', profileComplete);
 
     if (isLoading) {
       console.log('[NavigationHandler] Still loading, skipping navigation');
@@ -70,7 +77,7 @@ export default function NavigationHandler() {
     const checkAuthAndNavigate = async () => {
       const inAuthGroup = segments[0] === '(auth)';
       console.log('[NavigationHandler] ✓ Loading complete - Current segment:', segments[0], 'inAuthGroup:', inAuthGroup);
-      console.log('[NavigationHandler] ✓ Current user:', user?.email || 'null', 'profileExists:', profileExists);
+      console.log('[NavigationHandler] ✓ Current user:', user?.email || 'null', 'profileComplete:', profileComplete);
 
       if (!user) {
         // User is logged out
@@ -91,9 +98,9 @@ export default function NavigationHandler() {
       console.log('[NavigationHandler] ✓ User logged in');
       
       if (inAuthGroup) {
-        // In auth group, need to check profile
-        if (profileExists) {
-          console.log('[NavigationHandler] User in auth but has profile, navigating to /(tabs)');
+        // In auth group, need to check if profile is complete
+        if (profileComplete) {
+          console.log('[NavigationHandler] User in auth with complete profile, navigating to /(tabs)');
           try {
             router.replace('/(tabs)');
             console.log('[NavigationHandler] ✓ Navigation to tabs initiated');
@@ -101,17 +108,17 @@ export default function NavigationHandler() {
             console.error('[NavigationHandler] Navigation to tabs failed:', err);
           }
         } else {
-          console.log('[NavigationHandler] User in auth with no profile, should stay in user-type-selection');
+          console.log('[NavigationHandler] User in auth with incomplete profile, should stay in user-type-selection');
         }
-      } else if (!inAuthGroup && !profileExists) {
-        // In main app but no profile - shouldn't happen but redirect to user-type-selection
-        console.log('[NavigationHandler] User in tabs but no profile, redirecting to user-type-selection');
+      } else if (!inAuthGroup && !profileComplete) {
+        // In main app but profile is not complete - shouldn't happen but redirect to user-type-selection
+        console.log('[NavigationHandler] User in tabs but profile incomplete, redirecting to user-type-selection');
         router.replace('/(auth)/user-type-selection');
       }
     };
 
     checkAuthAndNavigate();
-  }, [user, isLoading, profileExists, segments, router]);
+  }, [user, isLoading, profileComplete, segments, router]);
 
   return null;
 }

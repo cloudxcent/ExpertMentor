@@ -96,6 +96,7 @@ export default function ProfileSetupScreen() {
         chatRate: formData.chatRate ? Number(formData.chatRate) : 0,
         callRate: formData.callRate ? Number(formData.callRate) : 0,
         isOnline: true,
+        profileComplete: true,
         updatedAt: new Date().toISOString()
       };
 

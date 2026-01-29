@@ -1,6 +1,5 @@
 import axios from 'axios';
 import { Alert } from 'react-native';
-import * as crypto from 'crypto';
 
 interface CashfreePaymentRequest {
   orderId: string;
@@ -212,24 +211,16 @@ export class CashfreeService {
 
   /**
    * Validate webhook signature from Cashfree
-   * Called when receiving payment status callback
+   * NOTE: This is a backend/server-side method and cannot be used in React Native.
+   * For webhook validation, use your backend API.
    */
   validateWebhookSignature(requestBody: any, signature: string): boolean {
-    try {
-      // Cashfree uses SHA256 for signature verification
-      // The signature is computed on the request body
-      const computedSignature = crypto
-        .createHmac('sha256', this.appSecret)
-        .update(JSON.stringify(requestBody))
-        .digest('base64');
-
-      const isValid = computedSignature === signature;
-      console.log('[CashfreeService] Webhook signature validation:', isValid);
-      return isValid;
-    } catch (error) {
-      console.error('[CashfreeService] Error validating webhook signature:', error);
-      return false;
-    }
+    console.warn(
+      '[CashfreeService] validateWebhookSignature should only be called from backend. ' +
+      'Use your backend API to validate webhook signatures.'
+    );
+    // Webhook validation should be done on the backend
+    return false;
   }
 
   /**

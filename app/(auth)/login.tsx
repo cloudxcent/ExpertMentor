@@ -96,11 +96,19 @@ export default function LoginScreen() {
         const profileSnap = await getDoc(profileRef);
 
         if (profileSnap.exists()) {
-          // Profile exists, user has completed setup - go directly to tabs
-          console.log('[Login] Existing profile found, navigating to tabs');
           const profile = profileSnap.data();
+          console.log('[Login] Existing profile found, profileComplete:', profile.profileComplete);
           console.log('[Login] Profile data from Firestore:', profile);
-          router.replace('/(tabs)');
+          
+          if (profile.profileComplete) {
+            // Profile is complete - go directly to tabs
+            console.log('[Login] Profile is complete, navigating to tabs');
+            router.replace('/(tabs)');
+          } else {
+            // Profile exists but not complete - go to user-type-selection
+            console.log('[Login] Profile incomplete, navigating to user-type-selection');
+            router.replace('/(auth)/user-type-selection');
+          }
         } else {
           // Profile doesn't exist, create initial one and go to user-type-selection
           console.log('[Login] No profile found, creating initial profile...');
@@ -134,18 +142,26 @@ export default function LoginScreen() {
       const profileSnap = await getDoc(profileRef);
 
       if (profileSnap.exists()) {
-        console.log('[Login] Profile found, navigating to tabs');
         const profile = profileSnap.data();
+        console.log('[Login] Profile found, profileComplete:', profile.profileComplete);
         console.log('[Login] Profile data from Firestore:', profile);
         // Data will be retrieved via real-time listeners in appInitialization.ts
         // No need to store in localStorage - Firestore handles everything
-        router.replace('/(tabs)');
+        
+        if (profile.profileComplete) {
+          console.log('[Login] Profile is complete, navigating to tabs');
+          router.replace('/(tabs)');
+        } else {
+          console.log('[Login] Profile is incomplete, navigating to user-type-selection');
+          router.replace('/(auth)/user-type-selection');
+        }
       } else {
-        console.log('[Login] Profile not found, navigating to user-type-selection');
-        // Create initial profile document
+        console.log('[Login] Profile not found, creating initial profile and navigating to user-type-selection');
+        // Create initial profile document with profileComplete: false
         await setDoc(profileRef, {
           email: userEmail,
           createdAt: new Date().toISOString(),
+          profileComplete: false,
         });
         router.replace('/(auth)/user-type-selection');
       }
