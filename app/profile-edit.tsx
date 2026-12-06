@@ -5,6 +5,9 @@ import { ArrowLeft, Save, Camera } from 'lucide-react-native';
 import { db, auth } from '../config/firebase';
 import { doc, updateDoc, getDoc } from 'firebase/firestore';
 import * as ImagePicker from 'expo-image-picker';
+import GradientHeader from '../components/GradientHeader';
+import PageBackground from '../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface UserProfile {
   id: string;
@@ -22,6 +25,7 @@ interface UserProfile {
 }
 
 export default function ProfileEditScreen() {
+  useThemeRefresh();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -172,8 +176,9 @@ export default function ProfileEditScreen() {
   if (!profile) {
     return (
       <SafeAreaView style={styles.container}>
+        <PageBackground />
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#2563EB" />
+          <ActivityIndicator size="large" color={tc("#2563EB")} />
           <Text style={styles.loadingText}>Loading profile...</Text>
         </View>
       </SafeAreaView>
@@ -182,13 +187,14 @@ export default function ProfileEditScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <TouchableOpacity onPress={() => router.back()}>
-          <ArrowLeft size={24} color="#1F2937" />
+          <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Edit Profile</Text>
         <View style={{ width: 24 }} />
-      </View>
+      </GradientHeader>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         {/* Avatar Section */}
@@ -210,7 +216,7 @@ export default function ProfileEditScreen() {
             style={styles.changePhotoButton}
             onPress={pickImage}
           >
-            <Camera size={18} color="#FFFFFF" />
+            <Camera size={18} color={tc("#FFFFFF")} />
             <Text style={styles.changePhotoText}>Tap to change photo</Text>
           </TouchableOpacity>
         </View>
@@ -232,7 +238,7 @@ export default function ProfileEditScreen() {
               placeholder="Your name"
               value={name}
               onChangeText={setName}
-              placeholderTextColor="#D1D5DB"
+              placeholderTextColor={tc("#D1D5DB")}
             />
           </View>
 
@@ -243,7 +249,7 @@ export default function ProfileEditScreen() {
               placeholder="10-digit mobile number (e.g., 9876543210)"
               value={mobileNumber}
               onChangeText={setMobileNumber}
-              placeholderTextColor="#D1D5DB"
+              placeholderTextColor={tc("#D1D5DB")}
               keyboardType="phone-pad"
               maxLength={10}
             />
@@ -257,7 +263,7 @@ export default function ProfileEditScreen() {
               placeholder="Tell us about yourself"
               value={bio}
               onChangeText={setBio}
-              placeholderTextColor="#D1D5DB"
+              placeholderTextColor={tc("#D1D5DB")}
               multiline
               numberOfLines={4}
               textAlignVertical="top"
@@ -273,7 +279,7 @@ export default function ProfileEditScreen() {
                   placeholder="Your expertise (e.g., Business, Marketing)"
                   value={expertise}
                   onChangeText={setExpertise}
-                  placeholderTextColor="#D1D5DB"
+                  placeholderTextColor={tc("#D1D5DB")}
                 />
               </View>
 
@@ -284,7 +290,7 @@ export default function ProfileEditScreen() {
                   placeholder="Years of experience or description"
                   value={experience}
                   onChangeText={setExperience}
-                  placeholderTextColor="#D1D5DB"
+                  placeholderTextColor={tc("#D1D5DB")}
                 />
               </View>
 
@@ -295,7 +301,7 @@ export default function ProfileEditScreen() {
                   placeholder="Your industry"
                   value={industry}
                   onChangeText={setIndustry}
-                  placeholderTextColor="#D1D5DB"
+                  placeholderTextColor={tc("#D1D5DB")}
                 />
               </View>
 
@@ -307,7 +313,7 @@ export default function ProfileEditScreen() {
                     placeholder="0"
                     value={chatRate}
                     onChangeText={setChatRate}
-                    placeholderTextColor="#D1D5DB"
+                    placeholderTextColor={tc("#D1D5DB")}
                     keyboardType="decimal-pad"
                   />
                 </View>
@@ -319,7 +325,7 @@ export default function ProfileEditScreen() {
                     placeholder="0"
                     value={callRate}
                     onChangeText={setCallRate}
-                    placeholderTextColor="#D1D5DB"
+                    placeholderTextColor={tc("#D1D5DB")}
                     keyboardType="decimal-pad"
                   />
                 </View>
@@ -336,7 +342,7 @@ export default function ProfileEditScreen() {
           onPress={handleSave}
           disabled={isSaving}
         >
-          <Save size={20} color="#FFFFFF" />
+          <Save size={20} color={tc("#FFFFFF")} />
           <Text style={styles.saveButtonText}>
             {isSaving ? 'Saving...' : 'Save Changes'}
           </Text>
@@ -346,10 +352,10 @@ export default function ProfileEditScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB'
+    backgroundColor: '#F8FAFC'
   },
   header: {
     flexDirection: 'row',
@@ -357,14 +363,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB'
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '600',
-    color: '#1F2937'
+    fontFamily: 'Inter-SemiBold',
+    color: '#FFFFFF'
   },
   content: {
     flex: 1
@@ -377,6 +383,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 12,
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280'
   },
   avatarSection: {
@@ -404,7 +411,8 @@ const styles = StyleSheet.create({
   },
   placeholderText: {
     color: '#9CA3AF',
-    fontSize: 12
+    fontSize: 12,
+    fontFamily: 'Inter-Regular'
   },
   changePhotoButton: {
     flexDirection: 'row',
@@ -418,7 +426,7 @@ const styles = StyleSheet.create({
   changePhotoText: {
     color: '#FFFFFF',
     fontSize: 14,
-    fontWeight: '500'
+    fontFamily: 'Inter-Medium'
   },
   formSection: {
     paddingHorizontal: 16,
@@ -431,7 +439,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#1F2937',
     marginBottom: 8
   },
@@ -442,6 +450,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     color: '#1F2937',
     backgroundColor: '#F9FAFB'
   },
@@ -453,10 +462,11 @@ const styles = StyleSheet.create({
   readOnlyText: {
     fontSize: 14,
     color: '#4B5563',
-    fontWeight: '500'
+    fontFamily: 'Inter-Medium'
   },
   helperText: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
     marginTop: 4,
     fontStyle: 'italic'
@@ -491,7 +501,7 @@ const styles = StyleSheet.create({
   saveButtonText: {
     color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: '600'
+    fontFamily: 'Inter-SemiBold'
   },
   buttonDisabled: {
     opacity: 0.6

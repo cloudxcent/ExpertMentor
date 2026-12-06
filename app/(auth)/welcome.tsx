@@ -17,6 +17,7 @@ import { BadgeCheck, MessagesSquare, Wallet } from 'lucide-react-native';
 import { authColors, authFonts } from '../../components/auth/theme';
 
 import { INTRO_SEEN_KEY } from '../../utils/introStorage';
+import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 
 const SLIDES = [
   {
@@ -46,6 +47,7 @@ const SLIDES = [
 ];
 
 export default function WelcomeScreen() {
+  useThemeRefresh();
   const { width } = useWindowDimensions();
   const listRef = useRef<FlatList>(null);
   const [index, setIndex] = useState(0);
@@ -88,10 +90,10 @@ export default function WelcomeScreen() {
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
         renderItem={({ item }) => (
           <View style={[styles.slide, { width }]}>
-            <LinearGradient colors={[item.bg, '#FFFFFF']} style={styles.art}>
+            <LinearGradient colors={[tc(item.bg, 'bg'), tc('#FFFFFF', 'bg')]} style={styles.art}>
               <View style={[styles.iconRing, { borderColor: item.tint + '33' }]}>
                 <View style={[styles.iconCircle, { backgroundColor: item.tint }]}>
-                  <item.Icon size={48} color="#FFFFFF" strokeWidth={2} />
+                  <item.Icon size={48} color={tc("#FFFFFF")} strokeWidth={2} />
                 </View>
               </View>
             </LinearGradient>
@@ -119,7 +121,7 @@ export default function WelcomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   safe: { flex: 1, backgroundColor: '#FFFFFF' },
   topBar: { height: 44, paddingHorizontal: 24, alignItems: 'flex-end', justifyContent: 'center' },
   skip: { fontFamily: authFonts.semibold, fontSize: 15, color: authColors.textMuted },

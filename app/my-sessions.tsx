@@ -5,6 +5,10 @@ import { ArrowLeft, MessageCircle, Phone, CheckCircle, Clock, DollarSign, Star, 
 import { db, auth } from '../config/firebase';
 import { collection, onSnapshot, getDoc, doc, getDocs, query, orderBy, where } from 'firebase/firestore';
 import { ensureMediaUrl } from '../utils/firebaseStorageUrl';
+import GradientHeader from '../components/GradientHeader';
+import PageBackground from '../components/PageBackground';
+import { viewModeOf } from '../utils/userMode';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface ChatSession {
   id: string;
@@ -34,6 +38,7 @@ interface ScheduledSession {
 }
 
 export default function MySessionsScreen() {
+  useThemeRefresh();
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [scheduledSessions, setScheduledSessions] = useState<ScheduledSession[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -56,7 +61,7 @@ export default function MySessionsScreen() {
       // Fetch user profile to check userType
       const profileRef = doc(db, 'profiles', currentUser.uid);
       const profileSnap = await getDoc(profileRef);
-      const userType = profileSnap.exists() ? profileSnap.data().userType : 'client';
+      const userType = profileSnap.exists() ? viewModeOf(profileSnap.data()) : 'client';
       
       if (userType !== 'expert') {
         console.log('[MySessions] Loading chat sessions for user:', currentUser.uid);
@@ -429,15 +434,15 @@ export default function MySessionsScreen() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed':
-        return '#059669';
+        return tc('#059669');
       case 'active':
-        return '#2563EB';
+        return tc('#2563EB');
       case 'scheduled':
-        return '#F59E0B';
+        return tc('#F59E0B');
       case 'cancelled':
-        return '#DC2626';
+        return tc('#DC2626');
       default:
-        return '#6B7280';
+        return tc('#6B7280');
     }
   };
 
@@ -470,8 +475,9 @@ export default function MySessionsScreen() {
   if (isLoading) {
     return (
       <SafeAreaView style={styles.container}>
+        <PageBackground />
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#2563EB" />
+          <ActivityIndicator size="large" color={tc("#2563EB")} />
           <Text style={styles.loadingText}>Loading sessions...</Text>
         </View>
       </SafeAreaView>
@@ -482,18 +488,19 @@ export default function MySessionsScreen() {
   if (userProfile?.userType === 'expert') {
     return (
       <SafeAreaView style={styles.container}>
-        <View style={styles.header}>
+        <PageBackground />
+        <GradientHeader style={styles.header}>
           <TouchableOpacity onPress={() => router.back()}>
-            <ArrowLeft size={24} color="#1F2937" />
+            <ArrowLeft size={24} color={tc("#FFFFFF")} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>My Sessions</Text>
           <View style={styles.headerSpacer} />
-        </View>
+        </GradientHeader>
 
         <ScrollView showsVerticalScrollIndicator={false}>
           {scheduledSessions.length === 0 ? (
             <View style={styles.emptyState}>
-              <Clock size={48} color="#D1D5DB" />
+              <Clock size={48} color={tc("#D1D5DB")} />
               <Text style={styles.emptyText}>No sessions yet</Text>
               <Text style={styles.emptySubtext}>Your scheduled sessions will appear here</Text>
             </View>
@@ -525,21 +532,21 @@ export default function MySessionsScreen() {
 
                   <View style={styles.sessionDetails}>
                     <View style={styles.detailItem}>
-                      <DollarSign size={16} color="#059669" />
+                      <DollarSign size={16} color={tc("#059669")} />
                       <Text style={styles.detailLabel}>Earnings</Text>
                       <Text style={styles.detailValue}>₹{session.cost}</Text>
                     </View>
                     
                     {session.rating && (
                       <View style={styles.detailItem}>
-                        <Star size={16} color="#F59E0B" />
+                        <Star size={16} color={tc("#F59E0B")} />
                         <Text style={styles.detailLabel}>Rating</Text>
                         <Text style={styles.detailValue}>{session.rating.toFixed(1)}</Text>
                       </View>
                     )}
                     
                     <View style={styles.detailItem}>
-                      <Clock size={16} color="#2563EB" />
+                      <Clock size={16} color={tc("#2563EB")} />
                       <Text style={styles.detailLabel}>Duration</Text>
                       <Text style={styles.detailValue}>{session.duration} min</Text>
                     </View>
@@ -547,7 +554,7 @@ export default function MySessionsScreen() {
 
                   {session.status === 'active' && (
                     <TouchableOpacity style={styles.joinButton}>
-                      <Phone size={16} color="#FFFFFF" />
+                      <Phone size={16} color={tc("#FFFFFF")} />
                       <Text style={styles.joinButtonText}>Continue Session</Text>
                     </TouchableOpacity>
                   )}
@@ -563,18 +570,19 @@ export default function MySessionsScreen() {
   // Render client chat sessions view
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <TouchableOpacity onPress={() => router.back()}>
-          <ArrowLeft size={24} color="#1F2937" />
+          <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Messages</Text>
         <View style={styles.headerSpacer} />
-      </View>
+      </GradientHeader>
 
       <ScrollView showsVerticalScrollIndicator={false}>
         {sessions.length === 0 ? (
           <View style={styles.emptyState}>
-            <MessageCircle size={48} color="#D1D5DB" />
+            <MessageCircle size={48} color={tc("#D1D5DB")} />
             <Text style={styles.emptyText}>No active chats</Text>
             <Text style={styles.emptySubtext}>Start a conversation with an expert</Text>
           </View>
@@ -618,10 +626,10 @@ export default function MySessionsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB'
+    backgroundColor: '#F8FAFC'
   },
   loadingContainer: {
     flex: 1,
@@ -631,6 +639,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 12,
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280'
   },
   header: {
@@ -639,14 +648,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB'
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '600',
-    color: '#1F2937'
+    fontFamily: 'Inter-SemiBold',
+    color: '#FFFFFF'
   },
   headerSpacer: {
     width: 24
@@ -660,12 +669,13 @@ const styles = StyleSheet.create({
   emptyText: {
     marginTop: 16,
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#6B7280'
   },
   emptySubtext: {
     marginTop: 8,
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     color: '#9CA3AF'
   },
   sessionsContainer: {
@@ -707,7 +717,7 @@ const styles = StyleSheet.create({
   },
   clientName: {
     fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#111827',
   },
   statusBadge: {
@@ -717,16 +727,18 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#FFFFFF',
   },
   sessionType: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
     marginBottom: 2,
   },
   sessionDate: {
     fontSize: 11,
+    fontFamily: 'Inter-Regular',
     color: '#9CA3AF',
   },
   sessionDetails: {
@@ -745,11 +757,12 @@ const styles = StyleSheet.create({
   },
   detailLabel: {
     fontSize: 11,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
   },
   detailValue: {
     fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#111827',
   },
   joinButton: {
@@ -765,7 +778,7 @@ const styles = StyleSheet.create({
   },
   joinButtonText: {
     fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#FFFFFF',
   },
   sessionCard: {
@@ -795,12 +808,12 @@ const styles = StyleSheet.create({
   },
   userName: {
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#1F2937'
   },
   messageCount: {
     fontSize: 12,
-    fontWeight: '500',
+    fontFamily: 'Inter-Medium',
     color: '#2563EB',
     backgroundColor: '#DBEAFE',
     paddingHorizontal: 8,
@@ -809,13 +822,14 @@ const styles = StyleSheet.create({
   },
   lastMessage: {
     fontSize: 13,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
     marginBottom: 4
   },
   chatStatus: {
     fontSize: 11,
     color: '#059669',
-    fontWeight: '500'
+    fontFamily: 'Inter-Medium'
   },
   timeInfo: {
     alignItems: 'flex-end',
@@ -823,6 +837,7 @@ const styles = StyleSheet.create({
   },
   timeText: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#9CA3AF'
   }
 });

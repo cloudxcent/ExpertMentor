@@ -14,6 +14,7 @@ import {
   onSnapshot,
   limit,
 } from 'firebase/firestore';
+import { viewModeOf } from './userMode';
 
 interface ProfileData {
   name: string;
@@ -155,6 +156,7 @@ export const api = {
 
       querySnapshot.forEach((doc) => {
         const data = doc.data();
+        if (data.deletionStatus === 'pending') return; // scheduled for deletion
         if (searchQuery) {
           const searchLower = searchQuery.toLowerCase();
           const nameMatch = data.name?.toLowerCase().includes(searchLower);
@@ -1659,7 +1661,7 @@ export const chatTrialApi = {
         if (!profileSnap.exists()) return;
 
         const profileData = profileSnap.data();
-        const userType = profileData.userType || 'client';
+        const userType = viewModeOf(profileData); // dual-role users see the side they're using
 
         if (unsubscribeSessions) {
           unsubscribeSessions();

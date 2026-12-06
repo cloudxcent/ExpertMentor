@@ -2,8 +2,12 @@ import React from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView } from 'react-native';
 import { router } from 'expo-router';
 import { ArrowLeft, BookOpen, Search, MessageCircle, Phone, Wallet, Star, Settings, UserCircle } from 'lucide-react-native';
+import GradientHeader from '../components/GradientHeader';
+import PageBackground from '../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 export default function UserGuideScreen() {
+  useThemeRefresh();
   const GuideSection = ({
     icon,
     title,
@@ -31,20 +35,21 @@ export default function UserGuideScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
         >
-          <ArrowLeft size={24} color="#1F2937" />
+          <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>User Guide</Text>
         <View style={{ width: 40 }} />
-      </View>
+      </GradientHeader>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.welcomeSection}>
-          <BookOpen size={48} color="#2563EB" />
+          <BookOpen size={48} color={tc("#2563EB")} />
           <Text style={styles.welcomeTitle}>Welcome to Expert Connect!</Text>
           <Text style={styles.welcomeText}>
             This guide will help you get started with connecting to experts and making the most of our
@@ -53,7 +58,7 @@ export default function UserGuideScreen() {
         </View>
 
         <GuideSection
-          icon={<UserCircle size={24} color="#2563EB" />}
+          icon={<UserCircle size={24} color={tc("#2563EB")} />}
           title="Getting Started"
           steps={[
             'Create an account by signing up with your phone number',
@@ -65,7 +70,7 @@ export default function UserGuideScreen() {
         />
 
         <GuideSection
-          icon={<Search size={24} color="#059669" />}
+          icon={<Search size={24} color={tc("#059669")} />}
           title="Finding Experts"
           steps={[
             'Browse the home screen to see featured experts',
@@ -77,7 +82,7 @@ export default function UserGuideScreen() {
         />
 
         <GuideSection
-          icon={<MessageCircle size={24} color="#7C3AED" />}
+          icon={<MessageCircle size={24} color={tc("#7C3AED")} />}
           title="Starting a Chat Session"
           steps={[
             'Navigate to an expert\'s profile',
@@ -89,7 +94,7 @@ export default function UserGuideScreen() {
         />
 
         <GuideSection
-          icon={<Phone size={24} color="#DC2626" />}
+          icon={<Phone size={24} color={tc("#DC2626")} />}
           title="Making a Call"
           steps={[
             'Go to the expert\'s profile page',
@@ -101,7 +106,7 @@ export default function UserGuideScreen() {
         />
 
         <GuideSection
-          icon={<Wallet size={24} color="#F59E0B" />}
+          icon={<Wallet size={24} color={tc("#F59E0B")} />}
           title="Managing Your Wallet"
           steps={[
             'Go to Profile > My Wallet',
@@ -113,7 +118,7 @@ export default function UserGuideScreen() {
         />
 
         <GuideSection
-          icon={<Star size={24} color="#F59E0B" />}
+          icon={<Star size={24} color={tc("#F59E0B")} />}
           title="Reviews & Ratings"
           steps={[
             'After each session, you\'ll be prompted to rate',
@@ -125,7 +130,7 @@ export default function UserGuideScreen() {
         />
 
         <GuideSection
-          icon={<Settings size={24} color="#6B7280" />}
+          icon={<Settings size={24} color={tc("#6B7280")} />}
           title="Account Settings"
           steps={[
             'Access Settings from your profile',
@@ -177,10 +182,10 @@ export default function UserGuideScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   header: {
     flexDirection: 'row',
@@ -188,8 +193,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 24,
     paddingVertical: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
   },
   backButton: {
@@ -201,7 +206,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontFamily: 'Inter-SemiBold',
-    color: '#1F2937',
+    color: '#FFFFFF',
   },
   content: {
     flex: 1,

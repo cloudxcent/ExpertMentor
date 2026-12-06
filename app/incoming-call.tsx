@@ -5,10 +5,12 @@ import { Phone, PhoneOff, AlertCircle } from 'lucide-react-native';
 import { Audio } from 'expo-av';
 import { callSignaling, CallSession } from '../utils/callSignaling';
 import { auth } from '../config/firebase';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 const { width, height } = Dimensions.get('window');
 
 export default function IncomingCallScreen() {
+  useThemeRefresh();
   const { callId, callerId, callerName, callerImage, callType } = useLocalSearchParams();
   const [callSession, setCallSession] = useState<CallSession | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -166,7 +168,7 @@ export default function IncomingCallScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.loadingContainer}>
-          <AlertCircle size={48} color="#2563EB" />
+          <AlertCircle size={48} color={tc("#2563EB")} />
           <Text style={styles.loadingText}>Loading call...</Text>
         </View>
       </SafeAreaView>
@@ -201,7 +203,7 @@ export default function IncomingCallScreen() {
             style={styles.rejectButton}
             onPress={handleRejectCall}
           >
-            <PhoneOff size={32} color="#FFFFFF" />
+            <PhoneOff size={32} color={tc("#FFFFFF")} />
           </TouchableOpacity>
 
           {/* Accept Button */}
@@ -209,7 +211,7 @@ export default function IncomingCallScreen() {
             style={styles.acceptButton}
             onPress={handleAcceptCall}
           >
-            <Phone size={32} color="#FFFFFF" />
+            <Phone size={32} color={tc("#FFFFFF")} />
           </TouchableOpacity>
         </View>
       </View>
@@ -217,7 +219,7 @@ export default function IncomingCallScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
     backgroundColor: '#1F2937',
@@ -236,6 +238,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 16,
+    fontFamily: 'Inter-Regular',
     color: '#FFFFFF',
   },
   callerInfoSection: {
@@ -252,12 +255,13 @@ const styles = StyleSheet.create({
   },
   callerName: {
     fontSize: 28,
-    fontWeight: 'bold',
+    fontFamily: 'Inter-Bold',
     color: '#FFFFFF',
     marginBottom: 8,
   },
   callType: {
     fontSize: 16,
+    fontFamily: 'Inter-Regular',
     color: '#9CA3AF',
   },
   actionsContainer: {

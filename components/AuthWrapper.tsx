@@ -3,6 +3,7 @@ import { auth } from '../config/firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { signOutEverywhere } from '../utils/authService';
 import { callListenerService } from '../utils/callListenerService';
+import { useThemeRefresh } from '../utils/theme';
 
 interface AuthContextType {
   user: User | null;
@@ -23,6 +24,7 @@ interface AuthWrapperProps {
 }
 
 export default function AuthWrapper({ children }: AuthWrapperProps) {
+  useThemeRefresh();
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 

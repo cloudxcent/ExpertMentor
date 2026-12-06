@@ -1,6 +1,7 @@
 import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { authColors, authFonts } from './theme';
+import { themedStyles } from '../../utils/theme';
 
 interface Props {
   value: string;
@@ -71,7 +72,7 @@ const OtpInput = forwardRef<OtpInputHandle, Props>(function OtpInput(
 
 export default OtpInput;
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   box: {
     flex: 1,

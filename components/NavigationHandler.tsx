@@ -3,6 +3,8 @@ import { useRouter, useSegments } from 'expo-router';
 import { useAuth } from './AuthWrapper';
 import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
+import { canUseApp } from '../utils/authService';
+import { useThemeRefresh } from '../utils/theme';
 
 /**
  * This component listens to auth state changes and handles navigation
@@ -11,6 +13,7 @@ import { doc, getDoc } from 'firebase/firestore';
 const PUBLIC_ROUTES = ['terms-conditions', 'privacy-policy'];
 
 export default function NavigationHandler() {
+  useThemeRefresh();
   const { user, isLoading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
@@ -36,7 +39,8 @@ export default function NavigationHandler() {
         const profileRef = doc(db, 'profiles', user.uid);
         const profileSnap = await getDoc(profileRef);
         if (profileSnap.exists()) {
-          const isComplete = profileSnap.data().profileComplete === true;
+          // "Complete" here means allowed into the app: onboarding finished or skipped.
+          const isComplete = canUseApp(profileSnap.data());
           if (isComplete !== profileComplete) {
             console.log('[NavigationHandler] Profile status changed: profileComplete =', isComplete);
             setProfileComplete(isComplete);
@@ -105,7 +109,8 @@ export default function NavigationHandler() {
       
       if (inAuthGroup) {
         // In auth group, need to check if profile is complete
-        if (profileComplete) {
+        // profile-setup is also used by signed-in users adding the expert role, so let them stay.
+        if (profileComplete && (segments as string[])[1] !== 'profile-setup') {
           console.log('[NavigationHandler] User in auth with complete profile, navigating to /(tabs)');
           try {
             router.replace('/(tabs)');

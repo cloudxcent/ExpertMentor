@@ -15,6 +15,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { ArrowLeft, Wallet, CreditCard, Smartphone, DollarSign } from 'lucide-react-native';
 import { createPaymentHandler } from '../utils/paymentHandler';
+import GradientHeader from '../components/GradientHeader';
+import PageBackground from '../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 // Initialize payment handler with your credentials
 const paymentHandler = createPaymentHandler(
@@ -42,6 +45,7 @@ const TOPUP_OPTIONS: TopUpOption[] = [
 ];
 
 export default function WalletTopUpScreen() {
+  useThemeRefresh();
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
   const [customAmount, setCustomAmount] = useState('');
   const [selectedProvider, setSelectedProvider] = useState<'razorpay' | 'cashfree' | null>(null);
@@ -133,18 +137,16 @@ export default function WalletTopUpScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient
-        colors={['#2563EB', '#1D4ED8']}
-        style={styles.headerGradient}
-      >
+      <PageBackground />
+      <GradientHeader style={styles.headerGradient}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()}>
-            <ArrowLeft size={24} color="#FFFFFF" />
+            <ArrowLeft size={24} color={tc("#FFFFFF")} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Add Money to Wallet</Text>
           <View style={{ width: 24 }} />
         </View>
-      </LinearGradient>
+      </GradientHeader>
 
       <ScrollView
         style={styles.content}
@@ -197,7 +199,7 @@ export default function WalletTopUpScreen() {
                   setCustomAmount(text);
                   setSelectedAmount(null);
                 }}
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={tc("#9CA3AF")}
               />
             </View>
             <Text style={styles.amountNote}>Min: ₹100 | Max: ₹50,000</Text>
@@ -236,7 +238,7 @@ export default function WalletTopUpScreen() {
             onPress={() => setSelectedProvider('razorpay')}
           >
             <View style={styles.paymentMethodIcon}>
-              <CreditCard size={24} color="#2563EB" />
+              <CreditCard size={24} color={tc("#2563EB")} />
             </View>
             <View style={styles.paymentMethodInfo}>
               <Text style={styles.paymentMethodName}>Razorpay</Text>
@@ -262,7 +264,7 @@ export default function WalletTopUpScreen() {
             onPress={() => setSelectedProvider('cashfree')}
           >
             <View style={styles.paymentMethodIcon}>
-              <Smartphone size={24} color="#5B21B6" />
+              <Smartphone size={24} color={tc("#5B21B6")} />
             </View>
             <View style={styles.paymentMethodInfo}>
               <Text style={styles.paymentMethodName}>Cashfree</Text>
@@ -297,10 +299,10 @@ export default function WalletTopUpScreen() {
             disabled={isLoading}
           >
             {isLoading ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={tc("#FFFFFF")} />
             ) : (
               <>
-                <Wallet size={20} color="#FFFFFF" />
+                <Wallet size={20} color={tc("#FFFFFF")} />
                 <Text style={styles.proceedButtonText}>
                   Proceed to Pay ₹{amount.toLocaleString()}
                 </Text>
@@ -326,7 +328,7 @@ export default function WalletTopUpScreen() {
               keyboardType="email-address"
               value={email}
               onChangeText={setEmail}
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={tc("#9CA3AF")}
             />
             <TouchableOpacity
               style={styles.modalButton}
@@ -359,7 +361,7 @@ export default function WalletTopUpScreen() {
               placeholder="Full Name"
               value={customerName}
               onChangeText={setCustomerName}
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={tc("#9CA3AF")}
             />
             <TextInput
               style={styles.modalInput}
@@ -367,7 +369,7 @@ export default function WalletTopUpScreen() {
               keyboardType="email-address"
               value={email}
               onChangeText={setEmail}
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={tc("#9CA3AF")}
             />
             <View style={styles.phoneInputContainer}>
               <Text style={styles.countryCode}>+91</Text>
@@ -378,7 +380,7 @@ export default function WalletTopUpScreen() {
                 value={phoneNumber}
                 onChangeText={setPhoneNumber}
                 maxLength={10}
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={tc("#9CA3AF")}
               />
             </View>
             <TouchableOpacity
@@ -400,10 +402,10 @@ export default function WalletTopUpScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   headerGradient: {
     paddingBottom: 16,
@@ -417,7 +419,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#FFFFFF',
   },
   content: {
@@ -431,7 +433,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1F2937',
     marginBottom: 12,
   },
@@ -455,13 +457,13 @@ const styles = StyleSheet.create({
   },
   popularBadge: {
     fontSize: 10,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#DC2626',
     marginBottom: 4,
   },
   amountText: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1F2937',
   },
   amountTextSelected: {
@@ -472,7 +474,7 @@ const styles = StyleSheet.create({
   },
   customLabel: {
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#6B7280',
     marginBottom: 8,
   },
@@ -487,7 +489,7 @@ const styles = StyleSheet.create({
   },
   currencySymbol: {
     fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#2563EB',
   },
   customInput: {
@@ -495,10 +497,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 8,
     fontSize: 16,
+    fontFamily: 'Inter-Regular',
     color: '#1F2937',
   },
   amountNote: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#9CA3AF',
     marginTop: 8,
   },
@@ -518,20 +522,22 @@ const styles = StyleSheet.create({
   },
   summaryLabel: {
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
   },
   summaryLabelBold: {
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1F2937',
   },
   summaryValue: {
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     color: '#1F2937',
   },
   summaryValueBold: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#2563EB',
   },
   divider: {
@@ -566,12 +572,13 @@ const styles = StyleSheet.create({
   },
   paymentMethodName: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1F2937',
     marginBottom: 4,
   },
   paymentMethodDesc: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
   },
   radioButton: {
@@ -601,12 +608,13 @@ const styles = StyleSheet.create({
   },
   securityTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1B5E20',
     marginBottom: 4,
   },
   securityText: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#065F46',
     lineHeight: 18,
   },
@@ -630,7 +638,7 @@ const styles = StyleSheet.create({
   },
   proceedButtonText: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#FFFFFF',
   },
   modalOverlay: {
@@ -646,7 +654,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1F2937',
     marginBottom: 16,
   },
@@ -657,6 +665,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 12,
     fontSize: 16,
+    fontFamily: 'Inter-Regular',
     marginBottom: 16,
     color: '#1F2937',
   },
@@ -671,7 +680,7 @@ const styles = StyleSheet.create({
   },
   countryCode: {
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#1F2937',
     marginRight: 8,
   },
@@ -680,6 +689,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 12,
     fontSize: 16,
+    fontFamily: 'Inter-Regular',
     color: '#1F2937',
   },
   modalButton: {
@@ -691,7 +701,7 @@ const styles = StyleSheet.create({
   },
   modalButtonText: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#FFFFFF',
   },
   modalCancelButton: {
@@ -703,7 +713,7 @@ const styles = StyleSheet.create({
   },
   modalCancelButtonText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#6B7280',
   },
 });

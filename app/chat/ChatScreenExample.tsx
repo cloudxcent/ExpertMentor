@@ -28,6 +28,7 @@ import { getAuth } from 'firebase/auth';
 
 // Import APIs
 import { api, chatTrialApi, walletApi } from '../../utils/api';
+import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 
 interface Message {
   id: string;
@@ -47,6 +48,7 @@ interface TrialStatus {
 }
 
 const ChatScreen: React.FC = () => {
+  useThemeRefresh();
   const route = useRoute<any>();
   const { sessionId, expertId, expertName } = route.params;
   const auth = getAuth();
@@ -304,7 +306,7 @@ const ChatScreen: React.FC = () => {
   if (loading) {
     return (
       <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#007AFF" />
+        <ActivityIndicator size="large" color={tc("#007AFF")} />
       </View>
     );
   }
@@ -321,8 +323,8 @@ const ChatScreen: React.FC = () => {
             styles.trialBanner,
             {
               backgroundColor: trialStatus.chatEnabled
-                ? '#E8F5E9'
-                : '#FFEBEE',
+                ? tc('#E8F5E9', 'bg')
+                : tc('#FFEBEE', 'bg'),
             },
           ]}
         >
@@ -330,7 +332,7 @@ const ChatScreen: React.FC = () => {
             style={[
               styles.trialText,
               {
-                color: trialStatus.chatEnabled ? '#2E7D32' : '#C62828',
+                color: trialStatus.chatEnabled ? tc('#2E7D32') : tc('#C62828'),
               },
             ]}
           >
@@ -385,7 +387,7 @@ const ChatScreen: React.FC = () => {
               ? 'Type a message...'
               : 'Add balance to continue...'
           }
-          placeholderTextColor="#999"
+          placeholderTextColor={tc("#999")}
           value={inputText}
           onChangeText={setInputText}
           editable={trialStatus.chatEnabled}
@@ -404,7 +406,7 @@ const ChatScreen: React.FC = () => {
           disabled={!trialStatus.chatEnabled || sending}
         >
           {sending ? (
-            <ActivityIndicator size="small" color="#fff" />
+            <ActivityIndicator size="small" color={tc("#fff")} />
           ) : (
             <Text style={styles.sendButtonText}>Send</Text>
           )}
@@ -424,7 +426,7 @@ const ChatScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
     backgroundColor: '#fff',
@@ -444,12 +446,12 @@ const styles = StyleSheet.create({
   },
   trialText: {
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     flex: 1,
   },
   timerText: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontFamily: 'Inter-Bold',
     color: '#FF6B6B',
     minWidth: 50,
     textAlign: 'right',
@@ -467,10 +469,12 @@ const styles = StyleSheet.create({
   },
   messageText: {
     fontSize: 16,
+    fontFamily: 'Inter-Regular',
     color: '#333',
   },
   timeText: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#666',
     marginTop: 5,
   },
@@ -500,7 +504,7 @@ const styles = StyleSheet.create({
   },
   sendButtonText: {
     color: '#fff',
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
   },
   addBalanceButton: {
     margin: 10,
@@ -512,7 +516,7 @@ const styles = StyleSheet.create({
   addBalanceText: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
   },
 });
 

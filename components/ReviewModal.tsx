@@ -13,6 +13,7 @@ import { Star, X } from 'lucide-react-native';
 import { api } from '../utils/api';
 import { auth, db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface ReviewModalProps {
   visible: boolean;
@@ -29,6 +30,7 @@ export default function ReviewModal({
   onClose,
   onSuccess,
 }: ReviewModalProps) {
+  useThemeRefresh();
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -88,7 +90,7 @@ export default function ReviewModal({
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Rate Your Experience</Text>
           <TouchableOpacity onPress={onClose} disabled={isSubmitting}>
-            <X size={24} color="#1F2937" />
+            <X size={24} color={tc("#1F2937")} />
           </TouchableOpacity>
         </View>
 
@@ -112,9 +114,9 @@ export default function ReviewModal({
                 >
                   <Star
                     size={48}
-                    color="#F59E0B"
+                    color={tc("#F59E0B")}
                     fill={
-                      star <= (hoverRating || rating) ? '#F59E0B' : 'transparent'
+                      star <= (hoverRating || rating) ? tc('#F59E0B') : 'transparent'
                     }
                     strokeWidth={1.5}
                   />
@@ -145,7 +147,7 @@ export default function ReviewModal({
             <TextInput
               style={styles.commentInput}
               placeholder="Tell us about your experience with this expert..."
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={tc("#9CA3AF")}
               multiline
               numberOfLines={4}
               value={comment}
@@ -210,7 +212,7 @@ export default function ReviewModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
     backgroundColor: '#F9FAFB',

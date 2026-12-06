@@ -5,6 +5,10 @@ import { router } from 'expo-router';
 import { ArrowLeft, Gift, Star, Zap, Users, DollarSign, Clock } from 'lucide-react-native';
 import { auth, db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
+import GradientHeader from '../components/GradientHeader';
+import PageBackground from '../components/PageBackground';
+import { viewModeOf } from '../utils/userMode';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface Offer {
   id: string;
@@ -17,6 +21,7 @@ interface Offer {
 }
 
 export default function OffersScreen() {
+  useThemeRefresh();
   const [userType, setUserType] = useState<'mentor' | 'client'>('client');
 
   useEffect(() => {
@@ -32,7 +37,7 @@ export default function OffersScreen() {
       const profileSnap = await getDoc(profileRef);
       if (profileSnap.exists()) {
         const profile = profileSnap.data();
-        setUserType(profile.userType || 'client');
+        setUserType(viewModeOf(profile) === 'expert' ? 'mentor' : 'client');
       }
     } catch (error) {
       console.error('[Offers] Error loading profile:', error);
@@ -45,7 +50,7 @@ export default function OffersScreen() {
       title: 'Welcome Offer',
       description: 'First 2 minutes of chat FREE with any expert',
       discount: 'FREE',
-      icon: <Gift size={28} color="#F59E0B" />,
+      icon: <Gift size={28} color={tc("#F59E0B")} />,
       isRedeemed: false,
       validUntil: 'Valid for first session only'
     },
@@ -54,7 +59,7 @@ export default function OffersScreen() {
       title: 'Call Starter',
       description: 'Get 1 minute FREE on your first call with an expert',
       discount: 'FREE',
-      icon: <Clock size={28} color="#2563EB" />,
+      icon: <Clock size={28} color={tc("#2563EB")} />,
       isRedeemed: false,
       validUntil: 'One-time offer'
     },
@@ -63,7 +68,7 @@ export default function OffersScreen() {
       title: 'Referral Bonus',
       description: 'Refer a friend and get ₹100 in wallet when they complete first session',
       discount: '₹100',
-      icon: <Users size={28} color="#059669" />,
+      icon: <Users size={28} color={tc("#059669")} />,
       isRedeemed: false,
     },
     {
@@ -71,7 +76,7 @@ export default function OffersScreen() {
       title: 'Weekend Special',
       description: '20% OFF on all sessions during weekends',
       discount: '20% OFF',
-      icon: <Star size={28} color="#F59E0B" />,
+      icon: <Star size={28} color={tc("#F59E0B")} />,
       isRedeemed: false,
       validUntil: 'Valid Sat-Sun only'
     },
@@ -80,7 +85,7 @@ export default function OffersScreen() {
       title: 'Loyalty Reward',
       description: 'Complete 5 sessions and get ₹200 bonus in your wallet',
       discount: '₹200',
-      icon: <Zap size={28} color="#8B5CF6" />,
+      icon: <Zap size={28} color={tc("#8B5CF6")} />,
       isRedeemed: false,
     },
   ];
@@ -91,7 +96,7 @@ export default function OffersScreen() {
       title: 'Client Magnet',
       description: 'Offer first 2 min chat FREE to attract new clients',
       discount: 'Boost Visibility',
-      icon: <Gift size={28} color="#F59E0B" />,
+      icon: <Gift size={28} color={tc("#F59E0B")} />,
       isRedeemed: false,
     },
     {
@@ -99,7 +104,7 @@ export default function OffersScreen() {
       title: 'Call Promotion',
       description: 'Offer 1 min call FREE to new clients and increase bookings',
       discount: 'More Clients',
-      icon: <Clock size={28} color="#2563EB" />,
+      icon: <Clock size={28} color={tc("#2563EB")} />,
       isRedeemed: false,
     },
     {
@@ -107,7 +112,7 @@ export default function OffersScreen() {
       title: 'Early Bird Bonus',
       description: 'Earn extra 10% on sessions completed before 10 AM',
       discount: '+10%',
-      icon: <Star size={28} color="#F59E0B" />,
+      icon: <Star size={28} color={tc("#F59E0B")} />,
       isRedeemed: false,
       validUntil: 'Valid weekdays'
     },
@@ -116,42 +121,41 @@ export default function OffersScreen() {
       title: 'Top Performer',
       description: 'Complete 20 sessions this month and get ₹500 bonus',
       discount: '₹500',
-      icon: <Zap size={28} color="#8B5CF6" />,
+      icon: <Zap size={28} color={tc("#8B5CF6")} />,
       isRedeemed: false,
     },
   ];
 
   const offers = userType === 'client' ? clientOffers : mentorOffers;
 
+  // Offers apply automatically at checkout, so "using" one means finding an expert to start a session with.
   const handleRedeemOffer = (offerId: string) => {
-    console.log('Redeeming offer:', offerId);
+    router.push(userType === 'client' ? '/(tabs)/search' : '/(tabs)');
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient
-        colors={['#2563EB', '#1D4ED8']}
-        style={styles.headerGradient}
-      >
+      <PageBackground />
+      <GradientHeader style={styles.headerGradient}>
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={() => router.back()}
           >
-            <ArrowLeft size={24} color="#FFFFFF" />
+            <ArrowLeft size={24} color={tc("#FFFFFF")} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>My Offers</Text>
           <View style={styles.placeholder} />
         </View>
-      </LinearGradient>
+      </GradientHeader>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.bannerContainer}>
           <LinearGradient
-            colors={['#FEF3C7', '#FDE68A']}
+            colors={[tc('#FEF3C7', 'bg'), tc('#FDE68A', 'bg')]}
             style={styles.banner}
           >
-            <Gift size={40} color="#F59E0B" />
+            <Gift size={40} color={tc("#F59E0B")} />
             <Text style={styles.bannerTitle}>Special Offers Just for You!</Text>
             <Text style={styles.bannerText}>
               {userType === 'client'
@@ -192,7 +196,7 @@ export default function OffersScreen() {
                   onPress={() => handleRedeemOffer(offer.id)}
                 >
                   <Text style={styles.redeemButtonText}>Redeem Now</Text>
-                  <ArrowLeft size={16} color="#FFFFFF" style={{ transform: [{ rotate: '180deg' }] }} />
+                  <ArrowLeft size={16} color={tc("#FFFFFF")} style={{ transform: [{ rotate: '180deg' }] }} />
                 </TouchableOpacity>
               )}
             </View>
@@ -239,10 +243,10 @@ export default function OffersScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   headerGradient: {
     paddingTop: 8,

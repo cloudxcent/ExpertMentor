@@ -2,24 +2,29 @@ import React from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView } from 'react-native';
 import { router } from 'expo-router';
 import { ArrowLeft, Shield } from 'lucide-react-native';
+import GradientHeader from '../components/GradientHeader';
+import PageBackground from '../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 export default function PrivacyPolicyScreen() {
+  useThemeRefresh();
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
         >
-          <ArrowLeft size={24} color="#1F2937" />
+          <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Privacy Policy</Text>
         <View style={{ width: 40 }} />
-      </View>
+      </GradientHeader>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.iconContainer}>
-          <Shield size={48} color="#10B981" />
+          <Shield size={48} color={tc("#10B981")} />
         </View>
 
         <Text style={styles.lastUpdated}>Last updated: December 2, 2024</Text>
@@ -186,10 +191,10 @@ export default function PrivacyPolicyScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   header: {
     flexDirection: 'row',
@@ -197,8 +202,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 24,
     paddingVertical: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
   },
   backButton: {
@@ -210,7 +215,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontFamily: 'Inter-SemiBold',
-    color: '#1F2937',
+    color: '#FFFFFF',
   },
   content: {
     flex: 1,

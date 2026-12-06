@@ -76,3 +76,18 @@ export const Gradients = {
   sunset: ['#F59E0B', '#D97706'],
   ocean: ['#0EA5E9', '#0284C7'],
 };
+/** Header gradient: deep navy at the top to bright blue at the bottom. White text stays readable on all of it. */
+export const HEADER_GRADIENT = ['#1E3A8A', '#2563EB', '#3B82F6'] as const;
+/** Short fade under each header that blends it into the page body. */
+export const HEADER_FADE = ['#3B82F6', '#DBEAFE'] as const;
+export const HEADER_FADE_HEIGHT = 18;
+
+/**
+ * Page body (Blinkit-style): continues the header colour as a pale blue tint
+ * that fades to near-white, so dark body text is always readable.
+ */
+export const PAGE_BACKGROUND = '#F8FAFC';
+export const PAGE_GRADIENT = ['#DBEAFE', '#EFF6FF', PAGE_BACKGROUND] as const;
+export const PAGE_GRADIENT_LOCATIONS = [0, 0.45, 1] as const;
+/** Height (px) over which the page tint fades out; below it the page is PAGE_BACKGROUND. */
+export const PAGE_GRADIENT_HEIGHT = 560;

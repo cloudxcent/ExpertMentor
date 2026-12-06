@@ -9,6 +9,9 @@ import { createMessageNotification } from '../../utils/notifications';
 import { api } from '../../utils/api.firebase';
 import { formatCurrency } from '../../utils/pricing';
 import * as ImagePicker from 'expo-image-picker';
+import GradientHeader from '../../components/GradientHeader';
+import PageBackground from '../../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 
 interface Message {
   id: string;
@@ -26,6 +29,7 @@ interface Message {
 const EMOJIS = ['😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣', '☺️', '😊', '😇', '🙂', '🙃', '😉', '😌', '😍', '🥰', '😘', '😗', '😚', '😙', '😋', '😛', '😜', '🤪', '😎', '🤓', '🧐', '😕', '😟', '🙁', '☹️', '😲', '😳', '😦', '😧', '😨', '😰', '😥', '😢', '😭', '😱', '😖', '😣', '😞', '😓', '😩', '😫', '🥱', '😤', '😡', '😠', '🤬', '😈', '👿', '💀', '☠️', '💩', '🤡', '👋', '🤚', '🖐️', '✋', '🖖', '👌', '🤌', '🤏', '✌️', '🤞', '👍', '👎', '✊', '👊', '🤛', '🤜', '👏', '🙌', '👐', '🤲', '🤝', '💅', '💪', '👂', '👃', '🧠', '🦷', '⚽', '🏀', '🏈', '⚾', '🎾', '🏐', '🏉', '🎳', '🏓', '🏸', '🏒', '🏑', '🥍', '🏏', '⛳', '🎣', '🎯', '🎮', '🎲', '🎰', '🎪', '🎨', '🎬', '🎤', '🎧', '🎼', '🎹', '🥁', '🎷', '🎺', '🎸', '🎻', '🍏', '🍎', '🍐', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓', '🍈', '🍒', '🍑', '🥭', '🍍', '🥥', '🥝', '🍅', '🍆', '🥑', '🍞', '🥐', '🥯', '🍠', '🥔', '🍟', '🍗', '🍖', '🌭', '🍔', '🍕', '🥪', '🥙', '🌮', '🌯', '🥗', '🥘', '🍝', '🍜', '🍲', '🍛', '🍣', '🍱', '🥟', '🍤', '🍙', '🍚', '🍘', '🍥', '🍢', '🍡', '🍧', '🍨', '🍦', '🍰', '🎂', '🍮', '🍭', '🍬', '🍫', '🍿', '🍩', '🍪', '☕', '🍵', '🍶', '🍾', '🍷', '🍸', '🍹', '🍺', '🍻', '🥂'];
 
 export default function ChatScreen() {
+  useThemeRefresh();
   const { expertId, expertName, expertImage, chatRate } = useLocalSearchParams();
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
@@ -72,9 +76,12 @@ export default function ChatScreen() {
   }, []);
 
   const initializeChat = async () => {
+    // Never leave the user on the spinner: if the network is slow, show the
+    // chat after a few seconds and let the realtime listener fill it in.
+    const loadingGuard = setTimeout(() => setIsLoading(false), 8000);
     try {
       console.log('[Chat] Initializing with params - expertId:', expert, 'expertName:', expertName);
-      
+
       const currentUser = auth.currentUser;
       if (!currentUser) {
         console.error('[Chat] ✗ No authenticated user found');
@@ -82,157 +89,81 @@ export default function ChatScreen() {
         router.back();
         return;
       }
-
-      console.log('[Chat] ✓ Current user loaded:', currentUser.uid);
-      setCurrentUserId(currentUser.uid);
-      setCurrentUserName(currentUser.displayName || 'User');
-
-      // Check user wallet balance
-      try {
-        setIsCheckingBalance(true);
-        const balanceResult = await api.getWalletBalance(currentUser.uid);
-        const balance = balanceResult.success ? (balanceResult.balance || 0) : 0;
-        setUserBalance(balance);
-        console.log('[Chat] ✓ User balance loaded:', balance);
-      } catch (balanceError) {
-        console.warn('[Chat] ⚠ Error checking balance:', balanceError);
-        setUserBalance(0);
-      } finally {
-        setIsCheckingBalance(false);
-      }
-
       if (!expert) {
         console.error('[Chat] ✗ No expert ID provided');
         setIsLoading(false);
         return;
       }
 
-      const expertRef = doc(db, 'profiles', expert as string);
-      const expertSnap = await getDoc(expertRef);
-      let resolvedChatRate = 5;
-      let resolvedCallRate = 5;
-
-      if (expertSnap.exists()) {
-        console.log('[Chat] ✓ Expert details loaded:', expertSnap.data().name);
-        setExpertDetails(expertSnap.data());
-        
-        // Get expert's chat and call rates (stored as chatRate and callRate in profile, which are per-minute)
-        const expertData = expertSnap.data();
-        resolvedChatRate = expertData.chatRate ? parseFloat(expertData.chatRate) : (parseFloat(chatRate as string) || 5);
-        resolvedCallRate = expertData.callRate ? parseFloat(expertData.callRate) : resolvedChatRate;
-        setChatRatePerMinute(resolvedChatRate);
-        setCallRatePerMinute(resolvedCallRate);
-        setIsRateLoaded(true);
-        console.log('[Chat] ✓ Chat rate per minute set to:', resolvedChatRate, 'Call rate per minute set to:', resolvedCallRate, 'from expert profile');
-      } else {
-        console.warn('[Chat] ⚠ Expert profile not found in database');
-        // Use passed chatRate or default
-        resolvedChatRate = parseFloat(chatRate as string) || 5;
-        resolvedCallRate = resolvedChatRate;
-        setChatRatePerMinute(resolvedChatRate);
-        setCallRatePerMinute(resolvedCallRate);
-        setIsRateLoaded(true);
-        console.log('[Chat] ✓ Chat rate per minute set to:', resolvedChatRate, 'Call rate per minute set to:', resolvedCallRate, 'from params');
-      }
+      setCurrentUserId(currentUser.uid);
+      setCurrentUserName(currentUser.displayName || 'User');
 
       const chatSessionId = [currentUser.uid, expert].sort().join('_');
-      console.log('[Chat] Session ID:', chatSessionId);
-      setSessionId(chatSessionId);
-
+      setSessionId(chatSessionId); // starts the realtime message listener right away
       const sessionRef = doc(db, 'chat_sessions', chatSessionId);
-      const sessionSnap = await getDoc(sessionRef);
+
+      // Balance, expert profile and session are independent: fetch them together.
+      setIsCheckingBalance(true);
+      const [balanceResult, expertSnap, sessionSnap] = await Promise.all([
+        api.getWalletBalance(currentUser.uid).catch(() => ({ success: false, balance: 0 })),
+        getDoc(doc(db, 'profiles', expert as string)),
+        getDoc(sessionRef),
+      ]);
+      const balance = balanceResult.success ? balanceResult.balance || 0 : 0;
+      setUserBalance(balance);
+      setIsCheckingBalance(false);
+
+      const expertData = expertSnap.exists() ? expertSnap.data() : null;
+      if (expertData) setExpertDetails(expertData);
+      const resolvedChatRate = expertData?.chatRate
+        ? parseFloat(expertData.chatRate)
+        : parseFloat(chatRate as string) || 5;
+      const resolvedCallRate = expertData?.callRate ? parseFloat(expertData.callRate) : resolvedChatRate;
+      setChatRatePerMinute(resolvedChatRate);
+      setCallRatePerMinute(resolvedCallRate);
+      setIsRateLoaded(true);
+
       if (!sessionSnap.exists()) {
-        console.log('[Chat] Creating new session with initiator as payer');
-        setPayerId(currentUser.uid); // Current user is the one who initiated/paid
-        await setDoc(sessionRef, {
+        setPayerId(currentUser.uid); // the initiator pays
+        // Writes only resolve once the server acknowledges them, so don't block the UI on it.
+        setDoc(sessionRef, {
           user1Id: currentUser.uid,
           user2Id: expert,
-          payerId: currentUser.uid, // Track who paid for this chat
+          payerId: currentUser.uid,
           createdAt: serverTimestamp(),
           lastMessageAt: serverTimestamp(),
-          isActive: true // Chat is active from the start
-        });
-        // Auto-enable chat for initiator
+          isActive: true,
+        }).catch((e) => console.error('[Chat] ✗ Could not create session:', e));
         setIsChatActive(true);
         setSessionStartTime(Date.now());
         setDeductedAmount(0);
-        console.log('[Chat] ✅ Chat auto-enabled for payer (initiator)');
       } else {
-        // Session exists - check if current user is the payer
         const existingPayerId = sessionSnap.data().payerId || sessionSnap.data().user1Id;
         setPayerId(existingPayerId);
-        
-        if (currentUser.uid === existingPayerId) {
-          // Current user is the payer - check balance
-          if (userBalance >= chatRatePerMinute) {
-            // Payer has sufficient balance
-            setIsChatActive(true);
-            setSessionStartTime(Date.now());
-            setDeductedAmount(0);
-            console.log('[Chat] ✅ Chat enabled for payer with sufficient balance');
-          } else {
-            // Payer needs to add balance
-            console.log('[Chat] ⚠ Payer needs to add balance. Current:', userBalance, 'Required:', chatRatePerMinute);
-          }
-        } else {
-          // Current user is the receiver - no billing needed, chat enabled by default
+        if (currentUser.uid !== existingPayerId) {
+          setIsChatActive(true); // the expert joins free
+        } else if (balance >= resolvedChatRate) {
           setIsChatActive(true);
-          console.log('[Chat] ✅ Chat auto-enabled for receiver (expert - joins free)');
+          setSessionStartTime(Date.now());
+          setDeductedAmount(0);
+        } else {
+          console.log('[Chat] ⚠ Payer needs to add balance. Current:', balance, 'Required:', resolvedChatRate);
         }
       }
 
-      try {
-        const messagesRef = collection(db, 'chat_sessions', chatSessionId, 'messages');
-        const q = query(messagesRef, orderBy('timestamp', 'asc'));
-        const snapshot = await getDocs(q);
-        
-        const initialMessages: Message[] = [];
-        snapshot.forEach((doc) => {
-          const data = doc.data();
-          initialMessages.push({
-            id: doc.id,
-            text: data.text || '',
-            senderId: data.senderId || '',
-            senderName: data.senderName || 'Unknown',
-            receiverId: data.receiverId || '',
-            timestamp: data.timestamp,
-            createdAt: data.createdAt || new Date().toISOString(),
-            isRead: data.isRead || false,
-            imageUrl: data.imageUrl,
-            mediaType: data.mediaType || 'text'
-          });
-        });
-        
-        setMessages(initialMessages);
-        console.log('[Chat] ✓ Loaded', initialMessages.length, 'messages');
-
-        // Mark all messages as read for the current user
-        try {
-          const unreadQuery = query(
-            messagesRef,
-            where('recipientId', '==', currentUser.uid),
-            where('isRead', '==', false)
-          );
-          const unreadSnapshot = await getDocs(unreadQuery);
-          
-          if (unreadSnapshot.size > 0) {
-            console.log('[Chat] ✓ Marking', unreadSnapshot.size, 'messages as read');
-            const updatePromises = unreadSnapshot.docs.map((doc) =>
-              updateDoc(doc.ref, { isRead: true })
-            );
-            await Promise.all(updatePromises);
-          }
-        } catch (readError) {
-          console.log('[Chat] ⚠ Error marking messages as read:', readError);
-        }
-      } catch (err) {
-        console.log('[Chat] No messages yet');
-      }
-      
       setIsLoading(false);
+
+      // Mark this user's unread messages as read in the background.
+      const messagesRef = collection(db, 'chat_sessions', chatSessionId, 'messages');
+      getDocs(query(messagesRef, where('recipientId', '==', currentUser.uid), where('isRead', '==', false)))
+        .then((unread) => Promise.all(unread.docs.map((d) => updateDoc(d.ref, { isRead: true }))))
+        .catch((e) => console.log('[Chat] ⚠ Error marking messages as read:', e));
     } catch (error) {
       console.error('[Chat] ✗ Init error:', error);
+      setIsCheckingBalance(false);
       setIsLoading(false);
+    } finally {
+      clearTimeout(loadingGuard);
     }
   };
 
@@ -653,8 +584,9 @@ export default function ChatScreen() {
   if (isLoading) {
     return (
       <SafeAreaView style={styles.container}>
+        <PageBackground />
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#2563EB" />
+          <ActivityIndicator size="large" color={tc("#2563EB")} />
           <Text style={styles.loadingText}>Loading chat...</Text>
         </View>
       </SafeAreaView>
@@ -662,13 +594,14 @@ export default function ChatScreen() {
   }
   return (
     <SafeAreaView style={styles.container}>
+      <PageBackground />
       {/* Header */}
-      <View style={styles.header}>
+      <GradientHeader style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
         >
-          <ArrowLeft size={24} color="#1F2937" />
+          <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
 
         <View style={styles.expertInfo}>
@@ -697,20 +630,20 @@ export default function ChatScreen() {
             onPress={startVoiceCall}
             disabled={!isRateLoaded || userBalance < callRatePerMinute}
           >
-            <Phone size={20} color="#FFFFFF" />
+            <Phone size={20} color={tc("#FFFFFF")} />
           </TouchableOpacity>
           <TouchableOpacity 
             style={[styles.videoCallButton, (!isRateLoaded || userBalance < callRatePerMinute) && styles.disabledButton]}
             onPress={startVideoCall}
             disabled={!isRateLoaded || userBalance < callRatePerMinute}
           >
-            <Camera size={20} color="#FFFFFF" />
+            <Camera size={20} color={tc("#FFFFFF")} />
           </TouchableOpacity>
           <TouchableOpacity style={styles.moreButton}>
-            <MoreVertical size={20} color="#1F2937" />
+            <MoreVertical size={20} color={tc("#FFFFFF")} />
           </TouchableOpacity>
         </View>
-      </View>
+      </GradientHeader>
 
       {/* Chat Rate Info */}
       <View style={styles.rateInfo}>
@@ -831,7 +764,7 @@ export default function ChatScreen() {
               style={styles.removeImageButton}
               onPress={() => setSelectedImage(null)}
             >
-              <X size={16} color="#FFFFFF" />
+              <X size={16} color={tc("#FFFFFF")} />
             </TouchableOpacity>
           </View>
         )}
@@ -842,7 +775,7 @@ export default function ChatScreen() {
             <View style={styles.emojiPickerHeader}>
               <Text style={styles.emojiPickerTitle}>Emojis</Text>
               <TouchableOpacity onPress={() => setShowEmojiPicker(false)}>
-                <X size={20} color="#1F2937" />
+                <X size={20} color={tc("#1F2937")} />
               </TouchableOpacity>
             </View>
             <FlatList
@@ -870,7 +803,7 @@ export default function ChatScreen() {
         <View style={styles.inputContainer}>
           {isRateLoaded && !isChatActive && userBalance < chatRatePerMinute && (
             <View style={styles.balanceWarningBanner}>
-              <Wallet size={16} color="#EF4444" />
+              <Wallet size={16} color={tc("#EF4444")} />
               <Text style={styles.balanceWarningText}>
                 Add balance to enable chat ({formatCurrency(chatRatePerMinute)}/min)
               </Text>
@@ -878,7 +811,7 @@ export default function ChatScreen() {
                 style={styles.topUpButton}
                 onPress={() => router.push('/wallet')}
               >
-                <Plus size={14} color="#FFFFFF" />
+                <Plus size={14} color={tc("#FFFFFF")} />
                 <Text style={styles.topUpButtonText}>Add Balance</Text>
               </TouchableOpacity>
             </View>
@@ -889,7 +822,7 @@ export default function ChatScreen() {
             onPress={pickImage}
             disabled={isSending || !isRateLoaded || !isChatActive}
           >
-            <ImagePlus size={20} color={!isRateLoaded || !isChatActive ? "#D1D5DB" : "#2563EB"} />
+            <ImagePlus size={20} color={!isRateLoaded || !isChatActive ? tc("#D1D5DB") : tc("#2563EB")} />
           </TouchableOpacity>
           
           <TextInput
@@ -897,7 +830,7 @@ export default function ChatScreen() {
             value={newMessage}
             onChangeText={setNewMessage}
             placeholder={!isRateLoaded || !isChatActive ? "Add balance to chat" : "Type a message..."}
-            placeholderTextColor="#9CA3AF"
+            placeholderTextColor={tc("#9CA3AF")}
             multiline
             maxLength={500}
             autoCapitalize="sentences"
@@ -912,7 +845,7 @@ export default function ChatScreen() {
             onPress={() => setShowEmojiPicker(!showEmojiPicker)}
             disabled={isSending || !isRateLoaded || !isChatActive}
           >
-            <Smile size={20} color={!isRateLoaded || !isChatActive ? "#D1D5DB" : "#2563EB"} />
+            <Smile size={20} color={!isRateLoaded || !isChatActive ? tc("#D1D5DB") : tc("#2563EB")} />
           </TouchableOpacity>
           
           <TouchableOpacity
@@ -921,9 +854,9 @@ export default function ChatScreen() {
             disabled={isSending || (!newMessage.trim() && !selectedImage) || !isRateLoaded || !isChatActive}
           >
             {isSending ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={tc("#FFFFFF")} />
             ) : (
-              <Send size={20} color="#FFFFFF" />
+              <Send size={20} color={tc("#FFFFFF")} />
             )}
           </TouchableOpacity>
         </View>
@@ -949,7 +882,7 @@ export default function ChatScreen() {
               style={styles.imageViewerCloseButton}
               onPress={() => setImageViewerModal(false)}
             >
-              <X size={28} color="#FFFFFF" />
+              <X size={28} color={tc("#FFFFFF")} />
             </TouchableOpacity>
 
             {/* Image */}
@@ -986,7 +919,7 @@ export default function ChatScreen() {
         <View style={styles.modalBackdrop}>
           <View style={styles.balanceModalContent}>
             <View style={styles.balanceModalHeader}>
-              <Wallet size={32} color="#EF4444" />
+              <Wallet size={32} color={tc("#EF4444")} />
               <Text style={styles.balanceModalTitle}>Insufficient Balance</Text>
             </View>
 
@@ -1024,7 +957,7 @@ export default function ChatScreen() {
                   router.push('/wallet');
                 }}
               >
-                <Plus size={16} color="#FFFFFF" style={{ marginRight: 4 }} />
+                <Plus size={16} color={tc("#FFFFFF")} style={{ marginRight: 4 }} />
                 <Text style={styles.balanceModalButtonAddText}>Add Balance</Text>
               </TouchableOpacity>
             </View>
@@ -1035,10 +968,10 @@ export default function ChatScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   loadingContainer: {
     flex: 1,
@@ -1055,8 +988,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
   },
   backButton: {
@@ -1072,12 +1005,12 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 20,
     marginRight: 12,
-    backgroundColor: '#E5E7EB'
+    backgroundColor: 'rgba(255, 255, 255, 0.2)'
   },
   expertName: {
     fontSize: 16,
-    fontWeight: '600',
-    color: '#1F2937',
+    fontFamily: 'Inter-SemiBold',
+    color: '#FFFFFF',
   },
   statusRow: {
     flexDirection: 'row',
@@ -1093,6 +1026,7 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#10B981',
   },
   headerActions: {
@@ -1137,7 +1071,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1154,7 +1088,7 @@ const styles = StyleSheet.create({
   rateText: {
     fontSize: 12,
     color: '#92400E',
-    fontWeight: '500',
+    fontFamily: 'Inter-Medium',
   },
   content: {
     flex: 1,
@@ -1199,6 +1133,7 @@ const styles = StyleSheet.create({
   },
   messageText: {
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     lineHeight: 20,
   },
   userMessageText: {
@@ -1209,6 +1144,7 @@ const styles = StyleSheet.create({
   },
   timestamp: {
     fontSize: 10,
+    fontFamily: 'Inter-Regular',
     marginTop: 4,
   },
   userTimestamp: {
@@ -1289,6 +1225,7 @@ const styles = StyleSheet.create({
   },
   emoji: {
     fontSize: 20,
+    fontFamily: 'Inter-Regular',
   },
   inputContainer: {
     flexDirection: 'row',
@@ -1339,13 +1276,13 @@ const styles = StyleSheet.create({
   chatStatusLabel: {
     fontSize: 12,
     color: '#0369A1',
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     marginBottom: 2,
   },
   chatStatusValue: {
     fontSize: 13,
     color: '#1E40AF',
-    fontWeight: '500',
+    fontFamily: 'Inter-Medium',
   },
   chatMetaContainer: {
     alignItems: 'flex-end',
@@ -1353,7 +1290,7 @@ const styles = StyleSheet.create({
   chatMeta: {
     fontSize: 11,
     color: '#0369A1',
-    fontWeight: '500',
+    fontFamily: 'Inter-Medium',
   },
   imageViewerContainer: {
     flex: 1,
@@ -1404,7 +1341,6 @@ const styles = StyleSheet.create({
   downloadButtonText: {
     color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: '600',
     fontFamily: 'Inter-Bold',
   },
   balanceWarningBanner: {
@@ -1423,7 +1359,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     color: '#991B1B',
-    fontWeight: '500',
     fontFamily: 'Inter-Regular',
   },
   topUpButton: {
@@ -1438,7 +1373,6 @@ const styles = StyleSheet.create({
   topUpButtonText: {
     color: '#FFFFFF',
     fontSize: 11,
-    fontWeight: '600',
     fontFamily: 'Inter-Bold',
   },
   disabledInput: {
@@ -1475,7 +1409,6 @@ const styles = StyleSheet.create({
   },
   balanceModalTitle: {
     fontSize: 18,
-    fontWeight: '700',
     color: '#1F2937',
     marginTop: 12,
     fontFamily: 'Inter-Bold',
@@ -1486,13 +1419,11 @@ const styles = StyleSheet.create({
   balanceModalLabel: {
     fontSize: 13,
     color: '#6B7280',
-    fontWeight: '600',
     marginBottom: 4,
     fontFamily: 'Inter-Regular',
   },
   balanceModalAmount: {
     fontSize: 20,
-    fontWeight: '700',
     color: '#2563EB',
     marginBottom: 16,
     fontFamily: 'Inter-Bold',
@@ -1508,13 +1439,11 @@ const styles = StyleSheet.create({
   shortfallLabel: {
     fontSize: 12,
     color: '#7F1D1D',
-    fontWeight: '600',
     marginBottom: 4,
     fontFamily: 'Inter-Regular',
   },
   shortfallAmount: {
     fontSize: 16,
-    fontWeight: '700',
     color: '#EF4444',
     fontFamily: 'Inter-Bold',
   },
@@ -1544,13 +1473,11 @@ const styles = StyleSheet.create({
   },
   balanceModalButtonText: {
     fontSize: 14,
-    fontWeight: '600',
     color: '#374151',
     fontFamily: 'Inter-Bold',
   },
   balanceModalButtonAddText: {
     fontSize: 14,
-    fontWeight: '600',
     color: '#FFFFFF',
     fontFamily: 'Inter-Bold',
   },

@@ -18,6 +18,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { auth } from '../config/firebase';
 import { api } from '../utils/api.firebase';
 import { formatCurrency, validatePricingConfig } from '../utils/pricing';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface PricingRates {
   chatRatePerMinute: string;
@@ -26,6 +27,7 @@ interface PricingRates {
 }
 
 export default function ExpertPricingScreen() {
+  useThemeRefresh();
   const [rates, setRates] = useState<PricingRates>({
     chatRatePerMinute: '0',
     audioCallRatePerMinute: '0',
@@ -120,7 +122,7 @@ export default function ExpertPricingScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.centerContent}>
-          <ActivityIndicator size="large" color="#3B82F6" />
+          <ActivityIndicator size="large" color={tc("#3B82F6")} />
         </View>
       </SafeAreaView>
     );
@@ -143,7 +145,7 @@ export default function ExpertPricingScreen() {
             onPress={() => router.back()}
             activeOpacity={0.7}
           >
-            <ArrowLeft size={24} color="#1F2937" />
+            <ArrowLeft size={24} color={tc("#1F2937")} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Set Your Rates</Text>
           <View style={styles.headerSpacer} />
@@ -156,7 +158,7 @@ export default function ExpertPricingScreen() {
         >
           {/* Info Card */}
           <LinearGradient
-            colors={['#EFF6FF', '#DBEAFE']}
+            colors={[tc('#EFF6FF', 'bg'), tc('#DBEAFE', 'bg')]}
             style={styles.infoCard}
           >
             <Text style={styles.infoTitle}>💡 Pricing Guide</Text>
@@ -173,7 +175,7 @@ export default function ExpertPricingScreen() {
           <View style={styles.rateSection}>
             <View style={styles.rateHeader}>
               <View style={styles.rateIconContainer}>
-                <MessageCircle size={24} color="#3B82F6" />
+                <MessageCircle size={24} color={tc("#3B82F6")} />
               </View>
               <View style={styles.rateHeaderText}>
                 <Text style={styles.rateTitle}>Chat Sessions</Text>
@@ -181,14 +183,14 @@ export default function ExpertPricingScreen() {
               </View>
             </View>
             <View style={styles.rateInputContainer}>
-              <DollarSign size={20} color="#6B7280" />
+              <DollarSign size={20} color={tc("#6B7280")} />
               <TextInput
                 style={styles.rateInput}
                 placeholder="0.00"
                 keyboardType="decimal-pad"
                 value={rates.chatRatePerMinute}
                 onChangeText={(value) => handleRateChange('chatRatePerMinute', value)}
-                placeholderTextColor="#D1D5DB"
+                placeholderTextColor={tc("#D1D5DB")}
               />
               <Text style={styles.rateUnit}>/min</Text>
             </View>
@@ -206,7 +208,7 @@ export default function ExpertPricingScreen() {
           <View style={styles.rateSection}>
             <View style={styles.rateHeader}>
               <View style={styles.rateIconContainer}>
-                <Phone size={24} color="#10B981" />
+                <Phone size={24} color={tc("#10B981")} />
               </View>
               <View style={styles.rateHeaderText}>
                 <Text style={styles.rateTitle}>Audio Calls</Text>
@@ -214,14 +216,14 @@ export default function ExpertPricingScreen() {
               </View>
             </View>
             <View style={styles.rateInputContainer}>
-              <DollarSign size={20} color="#6B7280" />
+              <DollarSign size={20} color={tc("#6B7280")} />
               <TextInput
                 style={styles.rateInput}
                 placeholder="0.00"
                 keyboardType="decimal-pad"
                 value={rates.audioCallRatePerMinute}
                 onChangeText={(value) => handleRateChange('audioCallRatePerMinute', value)}
-                placeholderTextColor="#D1D5DB"
+                placeholderTextColor={tc("#D1D5DB")}
               />
               <Text style={styles.rateUnit}>/min</Text>
             </View>
@@ -239,7 +241,7 @@ export default function ExpertPricingScreen() {
           <View style={styles.rateSection}>
             <View style={styles.rateHeader}>
               <View style={styles.rateIconContainer}>
-                <Video size={24} color="#F59E0B" />
+                <Video size={24} color={tc("#F59E0B")} />
               </View>
               <View style={styles.rateHeaderText}>
                 <Text style={styles.rateTitle}>Video Calls</Text>
@@ -247,14 +249,14 @@ export default function ExpertPricingScreen() {
               </View>
             </View>
             <View style={styles.rateInputContainer}>
-              <DollarSign size={20} color="#6B7280" />
+              <DollarSign size={20} color={tc("#6B7280")} />
               <TextInput
                 style={styles.rateInput}
                 placeholder="0.00"
                 keyboardType="decimal-pad"
                 value={rates.videoCallRatePerMinute}
                 onChangeText={(value) => handleRateChange('videoCallRatePerMinute', value)}
-                placeholderTextColor="#D1D5DB"
+                placeholderTextColor={tc("#D1D5DB")}
               />
               <Text style={styles.rateUnit}>/min</Text>
             </View>
@@ -271,7 +273,7 @@ export default function ExpertPricingScreen() {
           {/* Earnings Summary */}
           {isFormValid && (
             <LinearGradient
-              colors={['#F0FDF4', '#DCFCE7']}
+              colors={[tc('#F0FDF4', 'bg'), tc('#DCFCE7', 'bg')]}
               style={styles.summaryCard}
             >
               <Text style={styles.summaryTitle}>📊 Earnings Summary</Text>
@@ -311,10 +313,10 @@ export default function ExpertPricingScreen() {
             activeOpacity={0.7}
           >
             {isSaving ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
+              <ActivityIndicator color={tc("#FFFFFF")} size="small" />
             ) : (
               <>
-                <Save size={20} color="#FFFFFF" />
+                <Save size={20} color={tc("#FFFFFF")} />
                 <Text style={styles.saveButtonText}>Save Rates</Text>
               </>
             )}
@@ -325,7 +327,7 @@ export default function ExpertPricingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',
@@ -347,7 +349,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1F2937',
     flex: 1,
     textAlign: 'center',
@@ -377,12 +379,13 @@ const styles = StyleSheet.create({
   },
   infoTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1E40AF',
     marginBottom: 4,
   },
   infoText: {
     fontSize: 13,
+    fontFamily: 'Inter-Regular',
     color: '#1E40AF',
     lineHeight: 18,
   },
@@ -413,11 +416,12 @@ const styles = StyleSheet.create({
   },
   rateTitle: {
     fontSize: 15,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1F2937',
   },
   rateDescription: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
   },
   rateInputContainer: {
@@ -434,13 +438,13 @@ const styles = StyleSheet.create({
   rateInput: {
     flex: 1,
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#1F2937',
     padding: 0,
   },
   rateUnit: {
     fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#6B7280',
   },
   earningsPreview: {
@@ -457,12 +461,12 @@ const styles = StyleSheet.create({
   earningsLabel: {
     fontSize: 12,
     color: '#047857',
-    fontWeight: '500',
+    fontFamily: 'Inter-Medium',
   },
   earningsAmount: {
     fontSize: 13,
     color: '#047857',
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
   },
   summaryCard: {
     borderRadius: 12,
@@ -471,7 +475,7 @@ const styles = StyleSheet.create({
   },
   summaryTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#166534',
     marginBottom: 4,
   },
@@ -483,12 +487,12 @@ const styles = StyleSheet.create({
   summaryLabel: {
     fontSize: 13,
     color: '#166534',
-    fontWeight: '500',
+    fontFamily: 'Inter-Medium',
   },
   summaryValue: {
     fontSize: 13,
     color: '#166534',
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
   },
   divider: {
     height: 1,
@@ -498,7 +502,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#166534',
     lineHeight: 18,
-    fontWeight: '500',
+    fontFamily: 'Inter-Medium',
   },
   footer: {
     paddingHorizontal: 16,
@@ -521,7 +525,7 @@ const styles = StyleSheet.create({
   },
   saveButtonText: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#FFFFFF',
   },
 });

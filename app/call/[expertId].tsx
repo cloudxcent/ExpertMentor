@@ -6,6 +6,7 @@ import { Audio, Video as ExpoVideo } from 'expo-av';
 import { voipService, AGORA_APP_ID } from '../../utils/voipService';
 import { callSignaling, CallSession, CallStatus } from '../../utils/callSignaling';
 import { auth } from '../../config/firebase';
+import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 
 const { width, height } = Dimensions.get('window');
 
@@ -21,6 +22,7 @@ interface CallState {
 }
 
 export default function CallScreen() {
+  useThemeRefresh();
   const { expertId, expertName, expertImage, callType, callRate, isIncoming, sessionId } = useLocalSearchParams();
   const [callState, setCallState] = useState<CallState>({
     isConnected: false,
@@ -479,7 +481,7 @@ export default function CallScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#FFFFFF" />
+          <ActivityIndicator size="large" color={tc("#FFFFFF")} />
           <Text style={styles.loadingText}>Initializing call...</Text>
           {errorMessage ? (
             <Text style={styles.errorText}>{errorMessage}</Text>
@@ -493,7 +495,7 @@ export default function CallScreen() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <ArrowLeft size={24} color="#FFFFFF" />
+          <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
         <Text style={styles.callStatus}>
           {callSession?.status === 'accepted' 
@@ -529,7 +531,7 @@ export default function CallScreen() {
               </Text>
               <Text style={styles.durationLabel}>Call Duration</Text>
               <View style={styles.costContainer}>
-                <DollarSign size={16} color="#F59E0B" />
+                <DollarSign size={16} color={tc("#F59E0B")} />
                 <Text style={styles.costText}>₹{callCost.toFixed(2)}</Text>
               </View>
             </View>
@@ -552,7 +554,7 @@ export default function CallScreen() {
                 </View>
               ) : (
                 <View>
-                  <Video size={48} color="#FFFFFF" />
+                  <Video size={48} color={tc("#FFFFFF")} />
                   <Text style={styles.videoPlaceholderText}>Waiting for video...</Text>
                 </View>
               )}
@@ -567,9 +569,9 @@ export default function CallScreen() {
           onPress={toggleMute}
         >
           {callState.isMuted ? (
-            <MicOff size={24} color="#FFFFFF" />
+            <MicOff size={24} color={tc("#FFFFFF")} />
           ) : (
-            <Mic size={24} color="#FFFFFF" />
+            <Mic size={24} color={tc("#FFFFFF")} />
           )}
         </TouchableOpacity>
 
@@ -580,9 +582,9 @@ export default function CallScreen() {
               onPress={toggleVideo}
             >
               {callState.isVideoEnabled ? (
-                <Video size={24} color="#FFFFFF" />
+                <Video size={24} color={tc("#FFFFFF")} />
               ) : (
-                <VideoOff size={24} color="#FFFFFF" />
+                <VideoOff size={24} color={tc("#FFFFFF")} />
               )}
             </TouchableOpacity>
 
@@ -590,20 +592,20 @@ export default function CallScreen() {
               style={styles.controlButton}
               onPress={switchCamera}
             >
-              <RotateCw size={24} color="#FFFFFF" />
+              <RotateCw size={24} color={tc("#FFFFFF")} />
             </TouchableOpacity>
           </>
         )}
 
         <TouchableOpacity style={styles.endCallButton} onPress={handleEndCall}>
-          <PhoneOff size={24} color="#FFFFFF" />
+          <PhoneOff size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
       </View>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
     backgroundColor: '#1F2937',

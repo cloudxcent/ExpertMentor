@@ -7,6 +7,7 @@ import { db, auth } from '../../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { api } from '../../utils/api';
 import ReviewModal from '../../components/ReviewModal';
+import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 
 interface Expert {
   id: string;
@@ -34,6 +35,7 @@ interface Review {
 }
 
 export default function ExpertDetailScreen() {
+  useThemeRefresh();
   const { expertId } = useLocalSearchParams();
   const [expert, setExpert] = useState<Expert | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -267,7 +269,7 @@ export default function ExpertDetailScreen() {
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#2563EB" />
+        <ActivityIndicator size="large" color={tc("#2563EB")} />
       </View>
     );
   }
@@ -289,7 +291,7 @@ export default function ExpertDetailScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <LinearGradient
-        colors={['#EFF6FF', '#FFFFFF']}
+        colors={[tc('#EFF6FF', 'bg'), tc('#FFFFFF', 'bg')]}
         style={styles.gradient}
       >
         <ScrollView showsVerticalScrollIndicator={false}>
@@ -298,7 +300,7 @@ export default function ExpertDetailScreen() {
               style={styles.headerButton}
               onPress={() => router.back()}
             >
-              <ArrowLeft size={24} color="#1F2937" />
+              <ArrowLeft size={24} color={tc("#1F2937")} />
             </TouchableOpacity>
             <View style={styles.headerActions}>
               <TouchableOpacity
@@ -307,12 +309,12 @@ export default function ExpertDetailScreen() {
               >
                 <Heart
                   size={24}
-                  color={isFavorited ? "#EF4444" : "#1F2937"}
-                  fill={isFavorited ? "#EF4444" : "none"}
+                  color={isFavorited ? tc("#EF4444") : tc("#1F2937")}
+                  fill={isFavorited ? tc("#EF4444") : "none"}
                 />
               </TouchableOpacity>
               <TouchableOpacity style={styles.headerButton} onPress={handleShareProfile}>
-                <Share size={24} color="#1F2937" />
+                <Share size={24} color={tc("#1F2937")} />
               </TouchableOpacity>
             </View>
           </View>
@@ -338,19 +340,19 @@ export default function ExpertDetailScreen() {
 
             <View style={styles.statsRow}>
               <View style={styles.statItem}>
-                <Star size={16} color="#F59E0B" fill="#F59E0B" />
+                <Star size={16} color={tc("#F59E0B")} fill={tc("#F59E0B")} />
                 <Text style={styles.statValue}>{averageRating > 0 ? averageRating : (expert.rating || '-')}</Text>
                 <Text style={styles.statLabel}>Rating</Text>
               </View>
               <View style={styles.divider} />
               <View style={styles.statItem}>
-                <Users size={16} color="#2563EB" />
+                <Users size={16} color={tc("#2563EB")} />
                 <Text style={styles.statValue}>{totalReviews}</Text>
                 <Text style={styles.statLabel}>Reviews</Text>
               </View>
               <View style={styles.divider} />
               <View style={styles.statItem}>
-                <Clock size={16} color="#10B981" />
+                <Clock size={16} color={tc("#10B981")} />
                 <Text style={styles.statValue}>{'< 5 min'}</Text>
                 <Text style={styles.statLabel}>Response</Text>
               </View>
@@ -369,7 +371,7 @@ export default function ExpertDetailScreen() {
 
             <View style={styles.serviceCard}>
               <View style={styles.serviceIconContainer}>
-                <MessageCircle size={24} color="#2563EB" />
+                <MessageCircle size={24} color={tc("#2563EB")} />
               </View>
               <View style={styles.serviceInfo}>
                 <Text style={styles.serviceName}>Chat Consultation</Text>
@@ -383,7 +385,7 @@ export default function ExpertDetailScreen() {
 
             <View style={styles.serviceCard}>
               <View style={styles.serviceIconContainer}>
-                <Phone size={24} color="#10B981" />
+                <Phone size={24} color={tc("#10B981")} />
               </View>
               <View style={styles.serviceInfo}>
                 <Text style={styles.serviceName}>Voice Call</Text>
@@ -397,7 +399,7 @@ export default function ExpertDetailScreen() {
 
             <View style={styles.serviceCard}>
               <View style={styles.serviceIconContainer}>
-                <Video size={24} color="#8B5CF6" />
+                <Video size={24} color={tc("#8B5CF6")} />
               </View>
               <View style={styles.serviceInfo}>
                 <Text style={styles.serviceName}>Video Call</Text>
@@ -416,7 +418,7 @@ export default function ExpertDetailScreen() {
               <Text style={styles.sectionTitle}>Reviews ({totalReviews})</Text>
               {averageRating > 0 && (
                 <View style={styles.averageRatingBadge}>
-                  <Star size={14} color="#F59E0B" fill="#F59E0B" />
+                  <Star size={14} color={tc("#F59E0B")} fill={tc("#F59E0B")} />
                   <Text style={styles.averageRatingText}>{averageRating}</Text>
                 </View>
               )}
@@ -430,7 +432,7 @@ export default function ExpertDetailScreen() {
                       <Image source={{ uri: review.clientAvatar }} style={styles.reviewerAvatar} />
                     ) : (
                       <View style={styles.reviewerAvatarPlaceholder}>
-                        <User size={16} color="#9CA3AF" />
+                        <User size={16} color={tc("#9CA3AF")} />
                       </View>
                     )}
                     <View style={styles.reviewerInfo}>
@@ -440,8 +442,8 @@ export default function ExpertDetailScreen() {
                           <Star
                             key={i}
                             size={12}
-                            color={i < review.rating ? "#F59E0B" : "#D1D5DB"}
-                            fill={i < review.rating ? "#F59E0B" : "none"}
+                            color={i < review.rating ? tc("#F59E0B") : tc("#D1D5DB")}
+                            fill={i < review.rating ? tc("#F59E0B") : "none"}
                           />
                         ))}
                       </View>
@@ -477,7 +479,7 @@ export default function ExpertDetailScreen() {
             style={[styles.footerButton, styles.rateButton]}
             onPress={() => setShowReviewModal(true)}
           >
-            <Star size={20} color="#F59E0B" />
+            <Star size={20} color={tc("#F59E0B")} />
             <Text style={styles.rateButtonText}>Rate</Text>
           </TouchableOpacity>
 
@@ -485,7 +487,7 @@ export default function ExpertDetailScreen() {
             style={styles.chatButton}
             onPress={handleStartChat}
           >
-            <MessageCircle size={20} color="#2563EB" />
+            <MessageCircle size={20} color={tc("#2563EB")} />
             <Text style={styles.chatButtonText}>Chat</Text>
           </TouchableOpacity>
 
@@ -493,7 +495,7 @@ export default function ExpertDetailScreen() {
             style={styles.callButton}
             onPress={() => handleStartCall('audio')}
           >
-            <Phone size={20} color="#FFFFFF" />
+            <Phone size={20} color={tc("#FFFFFF")} />
             <Text style={styles.callButtonText}>Call Now</Text>
           </TouchableOpacity>
         </View>
@@ -514,7 +516,7 @@ export default function ExpertDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
     backgroundColor: '#EFF6FF',
@@ -530,6 +532,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 16,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
     marginBottom: 16,
   },
@@ -542,7 +545,7 @@ const styles = StyleSheet.create({
   backButtonText: {
     color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
   },
   header: {
     flexDirection: 'row',
@@ -604,16 +607,17 @@ const styles = StyleSheet.create({
   onlineText: {
     color: '#FFFFFF',
     fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
   },
   name: {
     fontSize: 24,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1F2937',
     marginBottom: 4,
   },
   expertise: {
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
     textAlign: 'center',
     marginBottom: 20,
@@ -639,11 +643,12 @@ const styles = StyleSheet.create({
   },
   statValue: {
     fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1F2937',
   },
   statLabel: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
   },
   divider: {
@@ -656,12 +661,13 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1F2937',
     marginBottom: 12,
   },
   bio: {
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
     lineHeight: 22,
   },
@@ -692,12 +698,13 @@ const styles = StyleSheet.create({
   },
   serviceName: {
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#1F2937',
     marginBottom: 2,
   },
   serviceDescription: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
   },
   serviceRate: {
@@ -706,11 +713,12 @@ const styles = StyleSheet.create({
   },
   rateAmount: {
     fontSize: 20,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#2563EB',
   },
   rateUnit: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
     marginLeft: 2,
   },
@@ -734,7 +742,7 @@ const styles = StyleSheet.create({
   },
   chatButtonText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#2563EB',
   },
   callButton: {
@@ -749,7 +757,7 @@ const styles = StyleSheet.create({
   },
   callButtonText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#FFFFFF',
   },
   footerButton: {
@@ -768,7 +776,7 @@ const styles = StyleSheet.create({
   },
   rateButtonText: {
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#F59E0B',
   },
   reviewsHeader: {
@@ -787,7 +795,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   averageRatingText: {
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#78350F',
     fontSize: 14,
   },
@@ -821,7 +829,7 @@ const styles = StyleSheet.create({
   },
   reviewerName: {
     fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#1F2937',
     marginBottom: 4,
   },
@@ -831,11 +839,13 @@ const styles = StyleSheet.create({
   },
   reviewComment: {
     fontSize: 13,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
     lineHeight: 18,
   },
   noReviewsText: {
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     color: '#9CA3AF',
     textAlign: 'center',
     paddingVertical: 20,
@@ -848,6 +858,6 @@ const styles = StyleSheet.create({
   viewAllReviewsText: {
     fontSize: 14,
     color: '#2563EB',
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
   },
 });

@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, TextInput, Alert, Modal } from 'react-native';
 import { router } from 'expo-router';
 import { ArrowLeft, CreditCard, Building2, Smartphone, Plus, Trash2, X } from 'lucide-react-native';
+import GradientHeader from '../components/GradientHeader';
+import PageBackground from '../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface PaymentMethod {
   id: string;
@@ -12,6 +15,7 @@ interface PaymentMethod {
 }
 
 export default function PaymentMethodsScreen() {
+  useThemeRefresh();
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([
     {
       id: '1',
@@ -101,9 +105,9 @@ export default function PaymentMethodsScreen() {
     <View style={styles.methodCard}>
       <View style={styles.methodHeader}>
         <View style={styles.methodIcon}>
-          {method.type === 'card' && <CreditCard size={24} color="#2563EB" />}
-          {method.type === 'upi' && <Smartphone size={24} color="#7C3AED" />}
-          {method.type === 'bank' && <Building2 size={24} color="#059669" />}
+          {method.type === 'card' && <CreditCard size={24} color={tc("#2563EB")} />}
+          {method.type === 'upi' && <Smartphone size={24} color={tc("#7C3AED")} />}
+          {method.type === 'bank' && <Building2 size={24} color={tc("#059669")} />}
         </View>
         <View style={styles.methodDetails}>
           <Text style={styles.methodName}>{method.name}</Text>
@@ -119,23 +123,24 @@ export default function PaymentMethodsScreen() {
         style={styles.deleteButton}
         onPress={() => handleDelete(method.id)}
       >
-        <Trash2 size={20} color="#DC2626" />
+        <Trash2 size={20} color={tc("#DC2626")} />
       </TouchableOpacity>
     </View>
   );
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
         >
-          <ArrowLeft size={24} color="#1F2937" />
+          <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Payment Methods</Text>
         <View style={{ width: 40 }} />
-      </View>
+      </GradientHeader>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.section}>
@@ -146,22 +151,22 @@ export default function PaymentMethodsScreen() {
         </View>
 
         <TouchableOpacity style={styles.addButton} onPress={() => setShowAddModal(true)}>
-          <Plus size={24} color="#2563EB" />
+          <Plus size={24} color={tc("#2563EB")} />
           <Text style={styles.addButtonText}>Add New Payment Method</Text>
         </TouchableOpacity>
 
         <View style={styles.infoSection}>
           <Text style={styles.infoTitle}>Supported Payment Methods</Text>
           <View style={styles.infoItem}>
-            <CreditCard size={20} color="#6B7280" />
+            <CreditCard size={20} color={tc("#6B7280")} />
             <Text style={styles.infoText}>Credit & Debit Cards (Visa, Mastercard, RuPay)</Text>
           </View>
           <View style={styles.infoItem}>
-            <Smartphone size={20} color="#6B7280" />
+            <Smartphone size={20} color={tc("#6B7280")} />
             <Text style={styles.infoText}>UPI (Google Pay, PhonePe, Paytm)</Text>
           </View>
           <View style={styles.infoItem}>
-            <Building2 size={20} color="#6B7280" />
+            <Building2 size={20} color={tc("#6B7280")} />
             <Text style={styles.infoText}>Net Banking (All major banks)</Text>
           </View>
         </View>
@@ -178,7 +183,7 @@ export default function PaymentMethodsScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Add Payment Method</Text>
               <TouchableOpacity onPress={() => setShowAddModal(false)}>
-                <X size={24} color="#6B7280" />
+                <X size={24} color={tc("#6B7280")} />
               </TouchableOpacity>
             </View>
 
@@ -187,21 +192,21 @@ export default function PaymentMethodsScreen() {
                 style={[styles.typeButton, selectedType === 'card' && styles.typeButtonActive]}
                 onPress={() => setSelectedType('card')}
               >
-                <CreditCard size={20} color={selectedType === 'card' ? '#2563EB' : '#6B7280'} />
+                <CreditCard size={20} color={selectedType === 'card' ? tc('#2563EB') : tc('#6B7280')} />
                 <Text style={[styles.typeButtonText, selectedType === 'card' && styles.typeButtonTextActive]}>Card</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.typeButton, selectedType === 'upi' && styles.typeButtonActive]}
                 onPress={() => setSelectedType('upi')}
               >
-                <Smartphone size={20} color={selectedType === 'upi' ? '#2563EB' : '#6B7280'} />
+                <Smartphone size={20} color={selectedType === 'upi' ? tc('#2563EB') : tc('#6B7280')} />
                 <Text style={[styles.typeButtonText, selectedType === 'upi' && styles.typeButtonTextActive]}>UPI</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.typeButton, selectedType === 'bank' && styles.typeButtonActive]}
                 onPress={() => setSelectedType('bank')}
               >
-                <Building2 size={20} color={selectedType === 'bank' ? '#2563EB' : '#6B7280'} />
+                <Building2 size={20} color={selectedType === 'bank' ? tc('#2563EB') : tc('#6B7280')} />
                 <Text style={[styles.typeButtonText, selectedType === 'bank' && styles.typeButtonTextActive]}>Bank</Text>
               </TouchableOpacity>
             </View>
@@ -266,10 +271,10 @@ export default function PaymentMethodsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   header: {
     flexDirection: 'row',
@@ -277,8 +282,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 24,
     paddingVertical: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
   },
   backButton: {
@@ -290,7 +295,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontFamily: 'Inter-SemiBold',
-    color: '#1F2937',
+    color: '#FFFFFF',
   },
   content: {
     flex: 1,

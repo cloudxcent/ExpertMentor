@@ -14,6 +14,7 @@ import { Phone, PhoneOff, Video, Mic } from 'lucide-react-native';
 import { Audio } from 'expo-av';
 import { router } from 'expo-router';
 import { callSignaling, CallSession } from '../utils/callSignaling';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 const { width, height } = Dimensions.get('window');
 
@@ -30,6 +31,7 @@ export default function IncomingCallHandler({
   onAccept,
   onReject,
 }: IncomingCallHandlerProps) {
+  useThemeRefresh();
   const [callState, setCallState] = useState<'ringing' | 'accepted' | 'rejected'>('ringing');
   const [elapsedTime, setElapsedTime] = useState(0);
   const soundObjectRef = useRef<Audio.Sound | null>(null);
@@ -214,7 +216,7 @@ export default function IncomingCallHandler({
           onPress={handleRejectCall}
           activeOpacity={0.7}
         >
-          <PhoneOff size={32} color="#FFFFFF" />
+          <PhoneOff size={32} color={tc("#FFFFFF")} />
           <Text style={styles.buttonText}>Decline</Text>
         </TouchableOpacity>
 
@@ -224,7 +226,7 @@ export default function IncomingCallHandler({
           onPress={handleAcceptCall}
           activeOpacity={0.7}
         >
-          <Phone size={32} color="#FFFFFF" />
+          <Phone size={32} color={tc("#FFFFFF")} />
           <Text style={styles.buttonText}>Accept</Text>
         </TouchableOpacity>
       </View>
@@ -233,13 +235,13 @@ export default function IncomingCallHandler({
       <View style={styles.callTypeIndicators}>
         {call.callType === 'video' && (
           <View style={styles.indicator}>
-            <Video size={20} color="#3B82F6" />
+            <Video size={20} color={tc("#3B82F6")} />
             <Text style={styles.indicatorText}>Video Available</Text>
           </View>
         )}
         {call.callType === 'audio' && (
           <View style={styles.indicator}>
-            <Mic size={20} color="#10B981" />
+            <Mic size={20} color={tc("#10B981")} />
             <Text style={styles.indicatorText}>Audio Call</Text>
           </View>
         )}
@@ -248,7 +250,7 @@ export default function IncomingCallHandler({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
     backgroundColor: '#1F2937',

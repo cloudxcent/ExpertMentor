@@ -2,8 +2,12 @@ import React from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Linking, Alert } from 'react-native';
 import { router } from 'expo-router';
 import { ArrowLeft, Mail, MessageCircle, Phone, FileText, HelpCircle, ChevronRight } from 'lucide-react-native';
+import GradientHeader from '../components/GradientHeader';
+import PageBackground from '../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 export default function HelpSupportScreen() {
+  useThemeRefresh();
   const handleContact = (type: string) => {
     switch (type) {
       case 'email':
@@ -35,7 +39,7 @@ export default function HelpSupportScreen() {
         <Text style={styles.contactTitle}>{title}</Text>
         <Text style={styles.contactSubtitle}>{subtitle}</Text>
       </View>
-      <ChevronRight size={20} color="#9CA3AF" />
+      <ChevronRight size={20} color={tc("#9CA3AF")} />
     </TouchableOpacity>
   );
 
@@ -48,34 +52,35 @@ export default function HelpSupportScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
         >
-          <ArrowLeft size={24} color="#1F2937" />
+          <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Help & Support</Text>
         <View style={{ width: 40 }} />
-      </View>
+      </GradientHeader>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Contact Us</Text>
           <ContactOption
-            icon={<Mail size={24} color="#2563EB" />}
+            icon={<Mail size={24} color={tc("#2563EB")} />}
             title="Email Support"
             subtitle="support@expertconnect.com"
             onPress={() => handleContact('email')}
           />
           <ContactOption
-            icon={<Phone size={24} color="#059669" />}
+            icon={<Phone size={24} color={tc("#059669")} />}
             title="Phone Support"
             subtitle="+91 123-456-7890"
             onPress={() => handleContact('phone')}
           />
           <ContactOption
-            icon={<MessageCircle size={24} color="#7C3AED" />}
+            icon={<MessageCircle size={24} color={tc("#7C3AED")} />}
             title="Live Chat"
             subtitle="Chat with our support team"
             onPress={() => handleContact('chat')}
@@ -90,11 +95,11 @@ export default function HelpSupportScreen() {
           >
             <View style={styles.resourceLeft}>
               <View style={styles.resourceIcon}>
-                <FileText size={20} color="#F59E0B" />
+                <FileText size={20} color={tc("#F59E0B")} />
               </View>
               <Text style={styles.resourceTitle}>Terms & Conditions</Text>
             </View>
-            <ChevronRight size={20} color="#9CA3AF" />
+            <ChevronRight size={20} color={tc("#9CA3AF")} />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.resourceItem}
@@ -102,11 +107,11 @@ export default function HelpSupportScreen() {
           >
             <View style={styles.resourceLeft}>
               <View style={styles.resourceIcon}>
-                <FileText size={20} color="#DC2626" />
+                <FileText size={20} color={tc("#DC2626")} />
               </View>
               <Text style={styles.resourceTitle}>Privacy Policy</Text>
             </View>
-            <ChevronRight size={20} color="#9CA3AF" />
+            <ChevronRight size={20} color={tc("#9CA3AF")} />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.resourceItem}
@@ -114,11 +119,11 @@ export default function HelpSupportScreen() {
           >
             <View style={styles.resourceLeft}>
               <View style={styles.resourceIcon}>
-                <HelpCircle size={20} color="#2563EB" />
+                <HelpCircle size={20} color={tc("#2563EB")} />
               </View>
               <Text style={styles.resourceTitle}>User Guide</Text>
             </View>
-            <ChevronRight size={20} color="#9CA3AF" />
+            <ChevronRight size={20} color={tc("#9CA3AF")} />
           </TouchableOpacity>
         </View>
 
@@ -146,10 +151,10 @@ export default function HelpSupportScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   header: {
     flexDirection: 'row',
@@ -157,8 +162,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 24,
     paddingVertical: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
   },
   backButton: {
@@ -170,7 +175,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontFamily: 'Inter-SemiBold',
-    color: '#1F2937',
+    color: '#FFFFFF',
   },
   content: {
     flex: 1,

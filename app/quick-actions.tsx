@@ -3,7 +3,12 @@ import { View, Text, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Ima
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { ChevronLeft, MessageCircle, Phone, Plus, Wallet, Settings, Bell, Clock, Award, DollarSign, Users, Gift, TrendingUp, Zap } from 'lucide-react-native';
-import { auth } from '../config/firebase';
+import { auth, db } from '../config/firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import GradientHeader from '../components/GradientHeader';
+import PageBackground from '../components/PageBackground';
+import { viewModeOf } from '../utils/userMode';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface UserProfile {
   userType: 'expert' | 'client';
@@ -21,6 +26,7 @@ interface QuickAction {
 }
 
 export default function QuickActionsScreen() {
+  useThemeRefresh();
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -32,9 +38,11 @@ export default function QuickActionsScreen() {
     try {
       const currentUser = auth.currentUser;
       if (currentUser) {
+        const snap = await getDoc(doc(db, 'profiles', currentUser.uid));
+        const data = snap.exists() ? snap.data() : {};
         setUserProfile({
-          userType: 'client',
-          name: currentUser.displayName || 'User',
+          userType: viewModeOf(data),
+          name: data.name || currentUser.displayName || 'User',
         });
       }
     } catch (error) {
@@ -50,72 +58,72 @@ export default function QuickActionsScreen() {
       id: 'find-expert',
       title: 'Find Expert',
       description: 'Browse and find experts',
-      icon: <Users size={28} color="#FFFFFF" />,
-      color: '#2563EB',
-      backgroundColor: '#2563EB',
+      icon: <Users size={28} color={tc("#FFFFFF")} />,
+      color: tc('#2563EB'),
+      backgroundColor: tc('#2563EB', 'bg'),
       onPress: () => router.push('/(tabs)/index' as any),
     },
     {
       id: 'start-chat',
       title: 'Start Chat',
       description: 'Chat with an expert',
-      icon: <MessageCircle size={28} color="#FFFFFF" />,
-      color: '#059669',
-      backgroundColor: '#059669',
+      icon: <MessageCircle size={28} color={tc("#FFFFFF")} />,
+      color: tc('#059669'),
+      backgroundColor: tc('#059669', 'bg'),
       onPress: () => router.push('/(tabs)/chat'),
     },
     {
       id: 'schedule-call',
       title: 'Schedule Call',
       description: 'Book a call session',
-      icon: <Phone size={28} color="#FFFFFF" />,
-      color: '#7C3AED',
-      backgroundColor: '#7C3AED',
+      icon: <Phone size={28} color={tc("#FFFFFF")} />,
+      color: tc('#7C3AED'),
+      backgroundColor: tc('#7C3AED', 'bg'),
       onPress: () => router.push('/(tabs)/call'),
     },
     {
       id: 'add-money',
       title: 'Add Money',
       description: 'Top up wallet balance',
-      icon: <Plus size={28} color="#FFFFFF" />,
-      color: '#F59E0B',
-      backgroundColor: '#F59E0B',
+      icon: <Plus size={28} color={tc("#FFFFFF")} />,
+      color: tc('#F59E0B'),
+      backgroundColor: tc('#F59E0B', 'bg'),
       onPress: () => router.push('/wallet'),
     },
     {
       id: 'my-sessions',
       title: 'My Sessions',
       description: 'View session history',
-      icon: <Clock size={28} color="#FFFFFF" />,
-      color: '#10B981',
-      backgroundColor: '#10B981',
+      icon: <Clock size={28} color={tc("#FFFFFF")} />,
+      color: tc('#10B981'),
+      backgroundColor: tc('#10B981', 'bg'),
       onPress: () => router.push('/my-sessions'),
     },
     {
       id: 'my-reviews',
       title: 'My Reviews',
       description: 'See expert ratings',
-      icon: <Award size={28} color="#FFFFFF" />,
-      color: '#F97316',
-      backgroundColor: '#F97316',
+      icon: <Award size={28} color={tc("#FFFFFF")} />,
+      color: tc('#F97316'),
+      backgroundColor: tc('#F97316', 'bg'),
       onPress: () => router.push('/reviews'),
     },
     {
       id: 'offers',
       title: 'Offers',
       description: 'Check available offers',
-      icon: <Gift size={28} color="#FFFFFF" />,
-      color: '#EC4899',
-      backgroundColor: '#EC4899',
+      icon: <Gift size={28} color={tc("#FFFFFF")} />,
+      color: tc('#EC4899'),
+      backgroundColor: tc('#EC4899', 'bg'),
       onPress: () => router.push('/offers'),
     },
     {
       id: 'notifications',
       title: 'Notifications',
       description: 'Manage notifications',
-      icon: <Bell size={28} color="#FFFFFF" />,
-      color: '#6366F1',
-      backgroundColor: '#6366F1',
+      icon: <Bell size={28} color={tc("#FFFFFF")} />,
+      color: tc('#6366F1'),
+      backgroundColor: tc('#6366F1', 'bg'),
       onPress: () => router.push('/notifications'),
     },
   ];
@@ -126,72 +134,72 @@ export default function QuickActionsScreen() {
       id: 'view-profile',
       title: 'My Profile',
       description: 'View and update profile',
-      icon: <TrendingUp size={28} color="#FFFFFF" />,
-      color: '#2563EB',
-      backgroundColor: '#2563EB',
+      icon: <TrendingUp size={28} color={tc("#FFFFFF")} />,
+      color: tc('#2563EB'),
+      backgroundColor: tc('#2563EB', 'bg'),
       onPress: () => router.push('/profile-edit'),
     },
     {
       id: 'incoming-requests',
       title: 'Incoming Requests',
       description: 'Accept session requests',
-      icon: <Phone size={28} color="#FFFFFF" />,
-      color: '#059669',
-      backgroundColor: '#059669',
+      icon: <Phone size={28} color={tc("#FFFFFF")} />,
+      color: tc('#059669'),
+      backgroundColor: tc('#059669', 'bg'),
       onPress: () => router.push('/(tabs)/call'),
     },
     {
       id: 'active-chats',
       title: 'Active Chats',
       description: 'Respond to clients',
-      icon: <MessageCircle size={28} color="#FFFFFF" />,
-      color: '#7C3AED',
-      backgroundColor: '#7C3AED',
+      icon: <MessageCircle size={28} color={tc("#FFFFFF")} />,
+      color: tc('#7C3AED'),
+      backgroundColor: tc('#7C3AED', 'bg'),
       onPress: () => router.push('/(tabs)/chat'),
     },
     {
       id: 'earnings',
       title: 'Earnings',
       description: 'View total earnings',
-      icon: <DollarSign size={28} color="#FFFFFF" />,
-      color: '#F59E0B',
-      backgroundColor: '#F59E0B',
+      icon: <DollarSign size={28} color={tc("#FFFFFF")} />,
+      color: tc('#F59E0B'),
+      backgroundColor: tc('#F59E0B', 'bg'),
       onPress: () => router.push('/wallet'),
     },
     {
       id: 'my-sessions',
       title: 'Sessions',
       description: 'View completed sessions',
-      icon: <Clock size={28} color="#FFFFFF" />,
-      color: '#10B981',
-      backgroundColor: '#10B981',
+      icon: <Clock size={28} color={tc("#FFFFFF")} />,
+      color: tc('#10B981'),
+      backgroundColor: tc('#10B981', 'bg'),
       onPress: () => router.push('/my-sessions'),
     },
     {
       id: 'settings',
       title: 'Settings',
       description: 'Configure preferences',
-      icon: <Settings size={28} color="#FFFFFF" />,
-      color: '#F97316',
-      backgroundColor: '#F97316',
+      icon: <Settings size={28} color={tc("#FFFFFF")} />,
+      color: tc('#F97316'),
+      backgroundColor: tc('#F97316', 'bg'),
       onPress: () => router.push('/settings'),
     },
     {
       id: 'reviews',
       title: 'Reviews',
       description: 'View client ratings',
-      icon: <Award size={28} color="#FFFFFF" />,
-      color: '#EC4899',
-      backgroundColor: '#EC4899',
+      icon: <Award size={28} color={tc("#FFFFFF")} />,
+      color: tc('#EC4899'),
+      backgroundColor: tc('#EC4899', 'bg'),
       onPress: () => router.push('/reviews'),
     },
     {
       id: 'notifications',
       title: 'Notifications',
       description: 'Enable alerts',
-      icon: <Bell size={28} color="#FFFFFF" />,
-      color: '#6366F1',
-      backgroundColor: '#6366F1',
+      icon: <Bell size={28} color={tc("#FFFFFF")} />,
+      color: tc('#6366F1'),
+      backgroundColor: tc('#6366F1', 'bg'),
       onPress: () => router.push('/notifications'),
     },
   ];
@@ -201,6 +209,7 @@ export default function QuickActionsScreen() {
   if (isLoading || !userProfile) {
     return (
       <SafeAreaView style={styles.container}>
+        <PageBackground />
         <View style={styles.loadingContainer}>
           <Text style={styles.loadingText}>Loading quick actions...</Text>
         </View>
@@ -210,21 +219,19 @@ export default function QuickActionsScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient
-        colors={['#2563EB', '#1D4ED8']}
-        style={styles.header}
-      >
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <View style={styles.headerContent}>
           <TouchableOpacity
             style={styles.backButton}
             onPress={() => router.back()}
           >
-            <ChevronLeft size={24} color="#FFFFFF" />
+            <ChevronLeft size={24} color={tc("#FFFFFF")} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Quick Actions</Text>
           <View style={styles.headerPlaceholder} />
         </View>
-      </LinearGradient>
+      </GradientHeader>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.descriptionContainer}>
@@ -292,10 +299,10 @@ export default function QuickActionsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   loadingContainer: {
     flex: 1,
@@ -415,7 +422,7 @@ const styles = StyleSheet.create({
   tipBullet: {
     fontSize: 14,
     color: '#F59E0B',
-    fontWeight: 'bold',
+    fontFamily: 'Inter-Bold',
     marginTop: 2,
   },
   tipText: {

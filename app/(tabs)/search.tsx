@@ -1,9 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Image, ActivityIndicator, Alert } from 'react-native';
-import { Search, Filter, Star, Clock, Phone, MessageCircle } from 'lucide-react-native';
-import { router } from 'expo-router';
+import { Search, SlidersHorizontal, Star, Clock, Phone, MessageCircle, ChevronDown } from 'lucide-react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import { db, auth } from '../../config/firebase';
 import { collection, query, where, orderBy, getDocs } from 'firebase/firestore';
+import GradientHeader from '../../components/GradientHeader';
+import PageBackground from '../../components/PageBackground';
+import ExpertFilterSheet from '../../components/search/ExpertFilterSheet';
+import { EXPERT_CATEGORIES } from '../../utils/expertCategories';
+import {
+  activeFilterCount,
+  applyExpertFilters,
+  DEFAULT_FILTERS,
+  ExpertFilters,
+  SORT_OPTIONS,
+} from '../../utils/expertFilters';
+import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 
 interface Expert {
   id: string;
@@ -87,12 +99,20 @@ const allExperts: Expert[] = [
   }
 ];
 
-const industries = ['All', 'Technology', 'Finance', 'Startup', 'Human Resources', 'Marketing'];
 
 export default function SearchScreen() {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedIndustry, setSelectedIndustry] = useState('All');
-  const [showOnlineOnly, setShowOnlineOnly] = useState(false);
+  useThemeRefresh();
+  // Home's global search bar opens this tab with ?q=...
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  const [searchQuery, setSearchQuery] = useState(typeof q === 'string' ? q : '');
+  const [filters, setFilters] = useState<ExpertFilters>(DEFAULT_FILTERS);
+  const [showFilters, setShowFilters] = useState(false);
+  useEffect(() => {
+    if (typeof q === 'string') {
+      setSearchQuery(q);
+      setFilters((prev) => ({ ...prev, category: null }));
+    }
+  }, [q]);
   const [experts, setExperts] = useState<Expert[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -161,6 +181,9 @@ export default function SearchScreen() {
       querySnapshot.forEach((doc) => {
         const profile = doc.data();
         
+        // Accounts scheduled for deletion are hidden from listings.
+        if (profile.deletionStatus === 'pending') return;
+
         // Skip current user
         if (profile.id === userId) {
           console.log('[Search] Skipping current user:', profile.name);
@@ -204,14 +227,9 @@ export default function SearchScreen() {
     }
   };
 
-  const filteredExperts = experts.filter(expert => {
-    const matchesSearch = expert.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         expert.expertise.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesIndustry = selectedIndustry === 'All' || expert.industry === selectedIndustry;
-    const matchesOnline = !showOnlineOnly || expert.isOnline;
-
-    return matchesSearch && matchesIndustry && matchesOnline;
-  });
+  const filteredExperts = applyExpertFilters(experts, filters, searchQuery);
+  const filterBadge = activeFilterCount(filters);
+  const sortLabel = SORT_OPTIONS.find((o) => o.key === filters.sort)?.label ?? 'Recommended';
 
   const startCall = (expert: Expert, callType: 'audio' | 'video') => {
     const currentUser = auth.currentUser;
@@ -248,11 +266,11 @@ export default function SearchScreen() {
           <Text style={styles.expertIndustry}>{expert.industry}</Text>
           <View style={styles.expertStats}>
             <View style={styles.statItem}>
-              <Star size={14} color="#F59E0B" />
+              <Star size={14} color={tc("#F59E0B")} />
               <Text style={styles.statText}>{expert.rating}</Text>
             </View>
             <View style={styles.statItem}>
-              <Clock size={14} color="#6B7280" />
+              <Clock size={14} color={tc("#6B7280")} />
               <Text style={styles.statText}>{expert.experience} yrs</Text>
             </View>
             <View style={styles.statItem}>
@@ -275,14 +293,14 @@ export default function SearchScreen() {
             }
           })}
         >
-          <MessageCircle size={16} color="#2563EB" />
+          <MessageCircle size={16} color={tc("#2563EB")} />
           <Text style={styles.chatButtonText}>₹{expert.chatRate}/min</Text>
         </TouchableOpacity>
         <TouchableOpacity 
           style={styles.callButton}
           onPress={() => startCall(expert, 'audio')}
         >
-          <Phone size={16} color="#059669" />
+          <Phone size={16} color={tc("#059669")} />
           <Text style={styles.callButtonText}>₹{expert.callRate}/min</Text>
         </TouchableOpacity>
       </View>
@@ -291,16 +309,27 @@ export default function SearchScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <Text style={styles.headerTitle}>Find Experts</Text>
-        <TouchableOpacity style={styles.filterButton}>
-          <Filter size={20} color="#6B7280" />
+        <TouchableOpacity
+          style={styles.filterButton}
+          onPress={() => setShowFilters(true)}
+          accessibilityRole="button"
+          accessibilityLabel={filterBadge ? `Sort and filter, ${filterBadge} active` : 'Sort and filter'}
+        >
+          <SlidersHorizontal size={20} color={tc("#FFFFFF")} />
+          {filterBadge > 0 && (
+            <View style={styles.filterBadge}>
+              <Text style={styles.filterBadgeText}>{filterBadge}</Text>
+            </View>
+          )}
         </TouchableOpacity>
-      </View>
+      </GradientHeader>
 
       <View style={styles.searchContainer}>
         <View style={styles.searchInputContainer}>
-          <Search size={20} color="#6B7280" />
+          <Search size={20} color={tc("#6B7280")} />
           <TextInput
             style={styles.searchInput}
             value={searchQuery}
@@ -316,53 +345,53 @@ export default function SearchScreen() {
         style={styles.industriesContainer}
         contentContainerStyle={styles.industriesContent}
       >
-        {industries.map((industry) => (
-          <TouchableOpacity
-            key={industry}
-            style={[
-              styles.industryButton,
-              selectedIndustry === industry && styles.industryButtonActive
-            ]}
-            onPress={() => setSelectedIndustry(industry)}
-          >
-            <Text
-              style={[
-                styles.industryButtonText,
-                selectedIndustry === industry && styles.industryButtonTextActive
-              ]}
+        {[null, ...EXPERT_CATEGORIES.map((c) => c.label)].map((label) => {
+          const active = filters.category === label;
+          return (
+            <TouchableOpacity
+              key={label ?? 'all'}
+              style={[styles.industryButton, active && styles.industryButtonActive]}
+              onPress={() => setFilters((prev) => ({ ...prev, category: label }))}
             >
-              {industry}
-            </Text>
-          </TouchableOpacity>
-        ))}
+              <Text style={[styles.industryButtonText, active && styles.industryButtonTextActive]}>{label ?? 'All'}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
 
       <View style={styles.filtersRow}>
         <TouchableOpacity
           style={[
             styles.onlineFilter,
-            showOnlineOnly && styles.onlineFilterActive
+            filters.onlineOnly && styles.onlineFilterActive
           ]}
-          onPress={() => setShowOnlineOnly(!showOnlineOnly)}
+          onPress={() => setFilters((prev) => ({ ...prev, onlineOnly: !prev.onlineOnly }))}
         >
-          <View style={[styles.onlineIndicator, !showOnlineOnly && styles.onlineIndicatorInactive]} />
+          <View style={[styles.onlineIndicator, !filters.onlineOnly && styles.onlineIndicatorInactive]} />
           <Text style={[
             styles.onlineFilterText,
-            showOnlineOnly && styles.onlineFilterTextActive
+            filters.onlineOnly && styles.onlineFilterTextActive
           ]}>
             Online Now
           </Text>
         </TouchableOpacity>
+
+        <TouchableOpacity style={styles.sortChip} onPress={() => setShowFilters(true)} accessibilityRole="button">
+          <Text style={styles.sortChipText} numberOfLines={1}>
+            {sortLabel}
+          </Text>
+          <ChevronDown size={14} color={tc("#1D4ED8")} />
+        </TouchableOpacity>
         
         <Text style={styles.resultsCount}>
-          {filteredExperts.length} experts found
+          {filteredExperts.length} {filteredExperts.length === 1 ? 'expert' : 'experts'}
         </Text>
       </View>
 
       <ScrollView style={styles.results} showsVerticalScrollIndicator={false}>
         {isLoading ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#2563EB" />
+            <ActivityIndicator size="large" color={tc("#2563EB")} />
             <Text style={styles.loadingText}>Loading experts...</Text>
           </View>
         ) : (
@@ -371,6 +400,17 @@ export default function SearchScreen() {
               <View style={styles.emptyContainer}>
                 <Text style={styles.emptyText}>No experts found</Text>
                 <Text style={styles.emptySubtext}>Try adjusting your search or filters</Text>
+                {(filterBadge > 0 || filters.category || searchQuery) && (
+                  <TouchableOpacity
+                    style={styles.clearAllButton}
+                    onPress={() => {
+                      setFilters(DEFAULT_FILTERS);
+                      setSearchQuery('');
+                    }}
+                  >
+                    <Text style={styles.clearAllText}>Clear all filters</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ) : (
               filteredExperts.map((expert) => (
@@ -380,14 +420,25 @@ export default function SearchScreen() {
           </View>
         )}
       </ScrollView>
+
+      <ExpertFilterSheet
+        visible={showFilters}
+        filters={filters}
+        countFor={(draft) => applyExpertFilters(experts, draft, searchQuery).length}
+        onApply={(next) => {
+          setFilters(next);
+          setShowFilters(false);
+        }}
+        onClose={() => setShowFilters(false)}
+      />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   header: {
     flexDirection: 'row',
@@ -395,34 +446,69 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 24,
     paddingVertical: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
   },
   headerTitle: {
     fontSize: 24,
     fontFamily: 'Inter-Bold',
-    color: '#1F2937',
+    color: '#FFFFFF',
   },
+  filterBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: '#F97316',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterBadgeText: { fontSize: 10, fontFamily: 'Inter-Bold', color: '#FFFFFF' },
+  sortChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: 170,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    marginLeft: 8,
+  },
+  sortChipText: { fontSize: 13, fontFamily: 'Inter-Medium', color: '#1D4ED8', flexShrink: 1 },
+  clearAllButton: {
+    marginTop: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: '#2563EB',
+  },
+  clearAllText: { fontSize: 14, fontFamily: 'Inter-SemiBold', color: '#FFFFFF' },
   filterButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   searchContainer: {
     paddingHorizontal: 24,
     paddingVertical: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
   },
   searchInputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -435,8 +521,8 @@ const styles = StyleSheet.create({
     color: '#1F2937',
   },
   industriesContainer: {
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
     maxHeight: 44,
   },
@@ -449,20 +535,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   industryButtonActive: {
-    backgroundColor: '#2563EB',
-    borderColor: '#2563EB',
+    backgroundColor: '#1E3A8A',
+    borderColor: '#1E3A8A',
   },
   industryButtonText: {
     fontSize: 14,
     fontFamily: 'Inter-Medium',
-    color: '#6B7280',
+    color: '#1E40AF',
   },
   industryButtonTextActive: {
     color: '#FFFFFF',
@@ -473,8 +559,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 4,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
   },
   onlineFilter: {

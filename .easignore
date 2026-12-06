@@ -1,0 +1,40 @@
+# EAS Build reads this file instead of .gitignore. It follows the same rules,
+# except that .env and .env.local ARE uploaded: they hold only EXPO_PUBLIC_
+# values, which are bundled into the app anyway. Never put secrets in them.
+
+# dependencies
+node_modules/
+
+# expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# native
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macos
+.DS_Store
+*.pem
+
+# firebase credentials and server code (not part of the app)
+firebase-credentials.json
+firebase-setup.js
+functions/
+
+# typescript
+*.tsbuildinfo

@@ -21,8 +21,10 @@ service cloud.firestore {
     // Profiles - allow authenticated users to read, only owner can write
     match /profiles/{userId} {
       allow read: if request.auth != null;
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId);
+      // deletionPurgeAt (the permanent-deletion date) is set only by Cloud Functions.
+      allow create: if isOwner(userId) && !('deletionPurgeAt' in request.resource.data);
+      allow update: if isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['deletionPurgeAt']);
       allow delete: if false;
     }
 
@@ -119,6 +121,14 @@ service cloud.firestore {
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
       allow update: if request.auth != null && resource.data.userId == request.auth.uid;
       allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
+    }
+
+    // Email sign-in codes and rate limits: only Cloud Functions (Admin SDK) may touch these.
+    match /auth_email_otps/{id} {
+      allow read, write: if false;
+    }
+    match /auth_otp_ip_limits/{id} {
+      allow read, write: if false;
     }
 
     // Default allow read for authenticated users (for browsing experts, etc)

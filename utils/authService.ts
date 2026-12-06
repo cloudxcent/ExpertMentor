@@ -1,8 +1,12 @@
 /**
  * Single place for every sign-in method the app supports:
- *   - Mobile number + OTP (native Firebase on Android/iOS, reCAPTCHA on web)
+ *   - Mobile number + SMS OTP (native Firebase on Android/iOS, reCAPTCHA on web)
  *   - Google (native Google Sign-In on Android/iOS, popup on web)
- *   - Apple (iOS only, required by the App Store when Google sign-in is offered)
+ *   - Microsoft (expo-auth-session + our microsoftSignIn Cloud Function)
+ *   - Apple (iOS only; the App Store requires it when other social logins are offered)
+ *   - Any other email + emailed OTP (sendEmailOtp / verifyEmailOtp Cloud Functions)
+ *
+ * There are no passwords anywhere.
  *
  * The rest of the app uses the Firebase JS SDK (Firestore rules depend on its
  * signed-in user), so the native SDKs are only used to obtain a credential,
@@ -16,6 +20,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import {
   AuthCredential,
   ConfirmationResult,
+  createUserWithEmailAndPassword,
   GoogleAuthProvider,
   linkWithCredential,
   linkWithPopup,
@@ -23,6 +28,8 @@ import {
   PhoneAuthProvider,
   RecaptchaVerifier,
   signInWithCredential,
+  signInWithCustomToken,
+  signInWithEmailAndPassword,
   signInWithPhoneNumber,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -30,7 +37,9 @@ import {
   UserCredential,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { auth, db } from '../config/firebase';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { app, auth, db } from '../config/firebase';
+import { isPendingDeletion } from './accountDeletion';
 
 /** Expo Go has no custom native code, so native phone/Google sign-in can't run there. */
 export const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
@@ -50,7 +59,7 @@ function requireDevBuild(feature: string): void {
   if (!isWeb && isExpoGo) {
     throw new AuthFlowError(
       'app/needs-dev-build',
-      `${feature} needs a development build of the app. In Expo Go, please use email sign-in.`
+      `${feature} needs a development build of the app. In Expo Go, please continue with email.`
     );
   }
 }
@@ -59,8 +68,12 @@ function requireDevBuild(feature: string): void {
 // Phone + OTP
 // ---------------------------------------------------------------------------
 
+export type OtpChannel = 'phone' | 'email';
+
 interface PendingVerification {
-  phoneNumber: string;
+  channel: OtpChannel;
+  /** E.164 phone number or email address the code was sent to. */
+  target: string;
   confirm: (code: string) => Promise<UserCredential>;
   /** Android can read the SMS automatically and hand us the code. */
   autoCode?: string;
@@ -81,6 +94,52 @@ export function onAutoRetrievedCode(listener: (code: string) => void): () => voi
   };
 }
 
+// ---------------------------------------------------------------------------
+// Test OTP mode (development builds only)
+// ---------------------------------------------------------------------------
+
+/**
+ * In development builds, OTP sign-in skips SMS/email and accepts TEST_OTP_CODE.
+ * `__DEV__` is false in every release/store build, so this can never switch on
+ * in production. Set EXPO_PUBLIC_AUTH_TEST_MODE=false to use real OTPs in dev.
+ */
+export const TEST_OTP_CODE = '123456';
+// The internal-testing APK (eas.json "preview" profile) also turns test mode on
+// with EXPO_PUBLIC_TEST_OTP_IN_RELEASE. Never set that for the production profile.
+const isDevBuild = typeof __DEV__ !== 'undefined' && __DEV__;
+export const isTestOtpMode =
+  (isDevBuild || process.env.EXPO_PUBLIC_TEST_OTP_IN_RELEASE === 'true') &&
+  process.env.EXPO_PUBLIC_AUTH_TEST_MODE !== 'false';
+
+const TEST_ACCOUNT_DOMAIN = 'test-otp.expertmentor.test';
+/** uid -> the phone/email the tester typed, so the profile stores that instead of the synthetic login. */
+const testIdentities = new Map<string, { channel: OtpChannel; target: string }>();
+
+/**
+ * Each phone number / email maps to one stable Firebase email+password account
+ * (needs the Email/Password provider enabled), so signing in again with the
+ * same number returns the same user and profile.
+ */
+function testConfirm(channel: OtpChannel, target: string) {
+  return async (code: string): Promise<UserCredential> => {
+    if (code !== TEST_OTP_CODE) {
+      throw new AuthFlowError('auth/invalid-verification-code', `Test mode: the code is ${TEST_OTP_CODE}.`);
+    }
+    const slug = `${channel}-${target.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+    const email = `${slug}@${TEST_ACCOUNT_DOMAIN}`;
+    const password = `test-otp:${slug}`;
+    let credential: UserCredential;
+    try {
+      credential = await signInWithEmailAndPassword(auth, email, password);
+    } catch (error: any) {
+      if (error?.code !== 'auth/user-not-found' && error?.code !== 'auth/invalid-credential') throw error;
+      credential = await createUserWithEmailAndPassword(auth, email, password);
+    }
+    testIdentities.set(credential.user.uid, { channel, target });
+    return credential;
+  };
+}
+
 function confirmWithVerificationId(verificationId: string) {
   return (code: string) =>
     signInWithCredential(auth, PhoneAuthProvider.credential(verificationId, code));
@@ -91,6 +150,10 @@ function confirmWithVerificationId(verificationId: string) {
  * is on its way; then call verifyOtp() with the code the user enters.
  */
 export async function sendOtp(phoneNumber: string, opts: { resend?: boolean } = {}): Promise<void> {
+  if (isTestOtpMode) {
+    pending = { channel: 'phone', target: phoneNumber, confirm: testConfirm('phone', phoneNumber) };
+    return;
+  }
   if (isWeb) {
     // A verifier can only be used once it has rendered; recreate it per send.
     try {
@@ -99,7 +162,7 @@ export async function sendOtp(phoneNumber: string, opts: { resend?: boolean } = 
     webRecaptcha = new RecaptchaVerifier(auth, RECAPTCHA_CONTAINER_ID, { size: 'invisible' });
     try {
       const confirmation: ConfirmationResult = await signInWithPhoneNumber(auth, phoneNumber, webRecaptcha);
-      pending = { phoneNumber, confirm: (code) => confirmation.confirm(code) };
+      pending = { channel: 'phone', target: phoneNumber, confirm: (code) => confirmation.confirm(code) };
     } catch (error) {
       try {
         webRecaptcha.clear();
@@ -131,7 +194,7 @@ export async function sendOtp(phoneNumber: string, opts: { resend?: boolean } = 
           switch (snapshot.state) {
             case 'sent':
               if (snapshot.verificationId) {
-                pending = { phoneNumber, confirm: confirmWithVerificationId(snapshot.verificationId) };
+                pending = { channel: 'phone', target: phoneNumber, confirm: confirmWithVerificationId(snapshot.verificationId) };
               }
               settle(resolve);
               break;
@@ -139,7 +202,8 @@ export async function sendOtp(phoneNumber: string, opts: { resend?: boolean } = 
               // Android verified the number itself, usually by reading the SMS.
               if (snapshot.verificationId && snapshot.code) {
                 pending = {
-                  phoneNumber,
+                  channel: 'phone',
+                  target: phoneNumber,
                   confirm: confirmWithVerificationId(snapshot.verificationId),
                   autoCode: snapshot.code,
                 };
@@ -165,6 +229,44 @@ export async function verifyOtp(code: string): Promise<User> {
   const result = await pending.confirm(code);
   pending = null;
   return result.user;
+}
+
+// ---------------------------------------------------------------------------
+// Email + OTP (Cloud Functions)
+// ---------------------------------------------------------------------------
+
+// Created on first use, so nothing runs when this module is merely imported.
+let functionsInstance: ReturnType<typeof getFunctions> | null = null;
+const fns = () =>
+  (functionsInstance ??= getFunctions(app, process.env.EXPO_PUBLIC_FUNCTIONS_REGION || 'asia-south1'));
+
+export async function sendEmailOtp(rawEmail: string): Promise<void> {
+  const email = rawEmail.trim().toLowerCase();
+  if (isTestOtpMode) {
+    pending = { channel: 'email', target: email, confirm: testConfirm('email', email) };
+    return;
+  }
+  await httpsCallable<{ email: string }, { sent: boolean }>(fns(), 'sendEmailOtp')({ email });
+  pending = {
+    channel: 'email',
+    target: email,
+    confirm: async (code) => {
+      const { data } = await httpsCallable<{ email: string; code: string }, { token: string }>(
+        fns(),
+        'verifyEmailOtp'
+      )({ email, code });
+      return signInWithCustomToken(auth, data.token);
+    },
+  };
+}
+
+/** Sends a fresh code over the same channel as the pending verification. */
+export async function resendCode(): Promise<void> {
+  if (!pending) {
+    throw new AuthFlowError('app/no-pending-verification', 'Your session expired. Please start again.');
+  }
+  if (pending.channel === 'email') return sendEmailOtp(pending.target);
+  return sendOtp(pending.target, { resend: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -230,6 +332,64 @@ export async function linkGoogle(): Promise<User | null> {
   const credential = await getNativeGoogleCredential();
   if (!credential) return null;
   return (await linkWithCredential(user, credential)).user;
+}
+
+// ---------------------------------------------------------------------------
+// Microsoft (personal, work and school accounts)
+// ---------------------------------------------------------------------------
+
+/** Path of app/(auth)/oauth-redirect.tsx, which finishes the browser hand-off. */
+const OAUTH_REDIRECT_PATH = 'oauth-redirect';
+
+/** Returns null if the user closed the Microsoft window. */
+export async function signInWithMicrosoft(): Promise<{ user: User; displayName?: string } | null> {
+  requireDevBuild('Microsoft sign-in');
+  const clientId = process.env.EXPO_PUBLIC_MICROSOFT_CLIENT_ID;
+  if (!clientId) {
+    throw new AuthFlowError(
+      'app/missing-config',
+      'Microsoft sign-in is not configured (EXPO_PUBLIC_MICROSOFT_CLIENT_ID is missing).'
+    );
+  }
+  /* eslint-disable @typescript-eslint/no-var-requires */
+  const AuthSession = require('expo-auth-session');
+  const Crypto = require('expo-crypto');
+  /* eslint-enable @typescript-eslint/no-var-requires */
+
+  const discovery = await AuthSession.fetchDiscoveryAsync('https://login.microsoftonline.com/common/v2.0');
+  const redirectUri = AuthSession.makeRedirectUri({ scheme: 'expertmentor', path: OAUTH_REDIRECT_PATH });
+  const nonce = Crypto.randomUUID();
+  const request = new AuthSession.AuthRequest({
+    clientId,
+    redirectUri,
+    scopes: ['openid', 'profile', 'email'],
+    responseType: AuthSession.ResponseType.Code,
+    usePKCE: true,
+    extraParams: { nonce, prompt: 'select_account' },
+  });
+
+  const result = await request.promptAsync(discovery);
+  if (result.type !== 'success') {
+    if (result.type === 'error') {
+      throw new AuthFlowError('app/microsoft-error', result.params?.error_description || 'Microsoft sign-in failed.');
+    }
+    return null; // cancelled / dismissed
+  }
+
+  const tokens = await AuthSession.exchangeCodeAsync(
+    { clientId, redirectUri, code: result.params.code, extraParams: { code_verifier: request.codeVerifier } },
+    discovery
+  );
+  if (!tokens.idToken) {
+    throw new AuthFlowError('app/missing-id-token', 'Microsoft did not return an ID token.');
+  }
+
+  const { data } = await httpsCallable<{ idToken: string; nonce: string }, { token: string; displayName: string | null }>(
+    fns(),
+    'microsoftSignIn'
+  )({ idToken: tokens.idToken, nonce });
+  const { user } = await signInWithCustomToken(auth, data.token);
+  return { user, displayName: data.displayName ?? undefined };
 }
 
 // ---------------------------------------------------------------------------
@@ -300,7 +460,14 @@ function requireCurrentUser(): User {
   return auth.currentUser;
 }
 
-export type PostAuthRoute = '/(tabs)' | '/(auth)/user-type-selection';
+export type PostAuthRoute = '/(tabs)' | '/(auth)/user-type-selection' | '/(auth)/reactivate-account';
+
+/** Placeholder name for people who signed in with just a phone number or email. */
+export const UNKNOWN_NAME = 'Unknown';
+
+/** A profile can use the app once onboarding is finished or skipped (or for older, complete profiles). */
+export const canUseApp = (profile: any) =>
+  !isPendingDeletion(profile) && (profile?.profileComplete === true || profile?.onboardingDone === true);
 
 /**
  * Creates the profile document on first sign-in (or refreshes contact details
@@ -317,23 +484,50 @@ export async function completeSignIn(user: User, extra: { displayName?: string }
     providers: user.providerData.map((p) => p.providerId),
     lastLoginAt: now,
   };
-  if (user.email) contact.email = user.email;
-  if (user.phoneNumber) contact.phoneNumber = user.phoneNumber;
+  const testIdentity = testIdentities.get(user.uid);
+  if (testIdentity) {
+    contact.providers = ['test-otp'];
+    contact[testIdentity.channel === 'phone' ? 'phoneNumber' : 'email'] = testIdentity.target;
+  } else {
+    if (user.email) contact.email = user.email;
+    if (user.phoneNumber) contact.phoneNumber = user.phoneNumber;
+  }
 
   if (!snap.exists()) {
+    // New user: start as someone seeking advice, named "Unknown" until they complete their profile.
     await setDoc(ref, {
       ...contact,
       id: user.uid,
-      name: extra.displayName || user.displayName || '',
+      name: extra.displayName || user.displayName || UNKNOWN_NAME,
       avatarUrl: user.photoURL || null,
       createdAt: now,
+      userType: 'client',
+      roles: ['client'],
+      activeMode: 'client',
       profileComplete: false,
+      onboardingDone: false,
     });
     return '/(auth)/user-type-selection';
   }
 
-  await setDoc(ref, contact, { merge: true });
-  return snap.data().profileComplete ? '/(tabs)' : '/(auth)/user-type-selection';
+  // Returning user (this phone number / email already has an account): go straight into the app.
+  // If they never finished their profile, Home shows a "Complete your profile" prompt.
+  const existing = snap.data();
+  // Scheduled for deletion: offer to reactivate instead of entering the app.
+  if (isPendingDeletion(existing)) {
+    await setDoc(ref, contact, { merge: true });
+    return '/(auth)/reactivate-account';
+  }
+  await setDoc(
+    ref,
+    {
+      ...contact,
+      ...(existing.name ? {} : { name: extra.displayName || user.displayName || UNKNOWN_NAME }),
+      onboardingDone: true,
+    },
+    { merge: true }
+  );
+  return '/(tabs)';
 }
 
 /** Signs out of Firebase and clears the cached Google account, so the picker shows next time. */
@@ -365,11 +559,10 @@ const MESSAGES: Record<string, string> = {
   'auth/provider-already-linked': 'This sign-in method is already linked to your account.',
   'auth/user-disabled': 'This account has been disabled. Please contact support.',
   'auth/invalid-email': 'Please enter a valid email address.',
-  'auth/email-already-in-use': 'This email is already registered. Please sign in instead.',
-  'auth/invalid-credential': 'Incorrect email or password.',
-  'auth/wrong-password': 'Incorrect email or password.',
-  'auth/user-not-found': 'No account found with this email. Please sign up.',
-  'auth/weak-password': 'Please use a password with at least 6 characters.',
+  'auth/operation-not-allowed':
+    'This sign-in method is turned off. In test mode, enable Email/Password sign-in in the Firebase console.',
+  'functions/internal': 'Something went wrong on our side. Please try again.',
+  'functions/unavailable': 'We couldn’t reach the server. Please check your connection.',
   // Google Sign-In native error codes
   PLAY_SERVICES_NOT_AVAILABLE: 'Google Play Services is not available or needs an update.',
   DEVELOPER_ERROR: 'Google sign-in is misconfigured (check the SHA-1 fingerprint and web client ID).',
@@ -387,8 +580,34 @@ export function isCancellation(error: any): boolean {
 }
 
 export function authErrorMessage(error: any): string {
-  const code: string | undefined = error?.code;
+  // Not every error has a string code: browser DOMExceptions (e.g. storage full) use numbers.
+  const code: string | undefined = typeof error?.code === 'string' ? error.code : undefined;
   if (code && MESSAGES[code]) return MESSAGES[code];
+  // Our Cloud Functions already return user-facing messages (HttpsError).
+  if (code?.startsWith('functions/') && code !== 'functions/internal' && error?.message) {
+    return error.message;
+  }
+  const name = String(error?.name || '');
+  const text = String(error?.message || '');
+  // Browser storage (IndexedDB) failures surface as DOMExceptions, typically when the disk is full.
+  const isDomException = typeof DOMException !== 'undefined' && error instanceof DOMException;
+  if (
+    isDomException ||
+    name === 'QuotaExceededError' ||
+    /quota|disk is full|no space|indexeddb|IDBDatabase|storage/i.test(text)
+  ) {
+    return 'Your device storage is full or blocked, so we couldn’t keep you signed in. Free up some space and try again.';
+  }
+  if (code === 'unavailable' || code === 'firestore/unavailable') {
+    return 'We couldn’t reach the server. Please check your connection and try again.';
+  }
+  if (code === 'permission-denied' || code === 'firestore/permission-denied') {
+    return 'You don’t have permission to do that. Please sign in again.';
+  }
   if (error instanceof AuthFlowError) return error.message;
+  // In development, show the real reason so problems can be diagnosed from the screen.
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    return `Something went wrong (${code || name || 'unknown'}: ${text.slice(0, 120) || 'no details'}). Please try again.`;
+  }
   return 'Something went wrong. Please try again.';
 }

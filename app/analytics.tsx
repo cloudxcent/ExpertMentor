@@ -5,6 +5,9 @@ import { router } from 'expo-router';
 import { ArrowLeft, TrendingUp, Users, DollarSign, Star, Clock, Target, BarChart3, PieChart } from 'lucide-react-native';
 import { auth } from '../config/firebase';
 import { api } from '../utils/api';
+import GradientHeader from '../components/GradientHeader';
+import PageBackground from '../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface AnalyticsData {
   userType?: 'expert' | 'client';
@@ -26,6 +29,7 @@ interface AnalyticsData {
 }
 
 export default function AnalyticsScreen() {
+  useThemeRefresh();
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -76,8 +80,9 @@ export default function AnalyticsScreen() {
   if (isLoading) {
     return (
       <SafeAreaView style={styles.container}>
+        <PageBackground />
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#2563EB" />
+          <ActivityIndicator size="large" color={tc("#2563EB")} />
           <Text style={styles.loadingText}>Loading analytics...</Text>
         </View>
       </SafeAreaView>
@@ -86,19 +91,17 @@ export default function AnalyticsScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <PageBackground />
       {/* Header */}
-      <LinearGradient
-        colors={['#2563EB', '#1D4ED8']}
-        style={styles.headerGradient}
-      >
+      <GradientHeader style={styles.headerGradient}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()}>
-            <ArrowLeft size={24} color="#FFFFFF" />
+            <ArrowLeft size={24} color={tc("#FFFFFF")} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Analytics Dashboard</Text>
           <View style={{ width: 24 }} />
         </View>
-      </LinearGradient>
+      </GradientHeader>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         {/* Key Metrics */}
@@ -109,7 +112,7 @@ export default function AnalyticsScreen() {
             {/* Total Earnings / Spending */}
             <View style={styles.metricCard}>
               <View style={styles.metricIconContainer}>
-                <DollarSign size={24} color="#059669" />
+                <DollarSign size={24} color={tc("#059669")} />
               </View>
               <Text style={styles.metricValue}>
                 ₹{analytics?.userType === 'expert' 
@@ -124,7 +127,7 @@ export default function AnalyticsScreen() {
             {/* Total Sessions */}
             <View style={styles.metricCard}>
               <View style={styles.metricIconContainer}>
-                <Users size={24} color="#2563EB" />
+                <Users size={24} color={tc("#2563EB")} />
               </View>
               <Text style={styles.metricValue}>{analytics?.totalSessions || 0}</Text>
               <Text style={styles.metricLabel}>Sessions</Text>
@@ -133,7 +136,7 @@ export default function AnalyticsScreen() {
             {/* Average Rating */}
             <View style={styles.metricCard}>
               <View style={styles.metricIconContainer}>
-                <Star size={24} color="#F59E0B" />
+                <Star size={24} color={tc("#F59E0B")} />
               </View>
               <Text style={styles.metricValue}>{analytics?.averageRating || 0}</Text>
               <Text style={styles.metricLabel}>Avg Rating</Text>
@@ -142,7 +145,7 @@ export default function AnalyticsScreen() {
             {/* Total Reviews / Wallet Balance */}
             <View style={styles.metricCard}>
               <View style={styles.metricIconContainer}>
-                <Target size={24} color="#7C3AED" />
+                <Target size={24} color={tc("#7C3AED")} />
               </View>
               <Text style={styles.metricValue}>
                 {analytics?.userType === 'expert' 
@@ -167,7 +170,7 @@ export default function AnalyticsScreen() {
                   style={[
                     styles.chartSegment, 
                     { 
-                      backgroundColor: '#2563EB', 
+                      backgroundColor: tc('#2563EB', 'bg'), 
                       width: `${analytics?.callSessions ? (analytics.callSessions / (analytics.callSessions + (analytics?.chatSessions || 0)) * 100) : 0}%` 
                     }
                   ]} 
@@ -176,7 +179,7 @@ export default function AnalyticsScreen() {
                   style={[
                     styles.chartSegment, 
                     { 
-                      backgroundColor: '#059669', 
+                      backgroundColor: tc('#059669', 'bg'), 
                       width: `${analytics?.chatSessions ? (analytics.chatSessions / (analytics.callSessions + (analytics?.chatSessions || 0)) * 100) : 0}%` 
                     }
                   ]} 
@@ -184,13 +187,13 @@ export default function AnalyticsScreen() {
               </View>
               <View style={styles.breakdownLegend}>
                 <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: '#2563EB' }]} />
+                  <View style={[styles.legendDot, { backgroundColor: tc('#2563EB', 'bg') }]} />
                   <Text style={styles.legendText}>
                     {analytics?.userType === 'expert' ? 'Calls' : 'Video Calls'}: {analytics?.callSessions || 0}
                   </Text>
                 </View>
                 <View style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: '#059669' }]} />
+                  <View style={[styles.legendDot, { backgroundColor: tc('#059669', 'bg') }]} />
                   <Text style={styles.legendText}>Audio: {analytics?.chatSessions || 0}</Text>
                 </View>
               </View>
@@ -205,7 +208,7 @@ export default function AnalyticsScreen() {
           <View style={styles.performanceCard}>
             <View style={styles.performanceRow}>
               <View style={styles.performanceLabel}>
-                <Clock size={20} color="#2563EB" />
+                <Clock size={20} color={tc("#2563EB")} />
                 <Text style={styles.performanceText}>Avg Session Duration</Text>
               </View>
               <Text style={styles.performanceValue}>{analytics?.averageSessionDuration || 0} min</Text>
@@ -215,7 +218,7 @@ export default function AnalyticsScreen() {
           <View style={styles.performanceCard}>
             <View style={styles.performanceRow}>
               <View style={styles.performanceLabel}>
-                <TrendingUp size={20} color="#059669" />
+                <TrendingUp size={20} color={tc("#059669")} />
                 <Text style={styles.performanceText}>Completion Rate</Text>
               </View>
               <Text style={styles.performanceValue}>{analytics?.completionRate || 0}%</Text>
@@ -226,7 +229,7 @@ export default function AnalyticsScreen() {
             <View style={styles.performanceCard}>
               <View style={styles.performanceRow}>
                 <View style={styles.performanceLabel}>
-                  <BarChart3 size={20} color="#F59E0B" />
+                  <BarChart3 size={20} color={tc("#F59E0B")} />
                   <Text style={styles.performanceText}>Expertise</Text>
                 </View>
                 <Text style={styles.performanceValue}>{analytics?.topCategory}</Text>
@@ -238,7 +241,7 @@ export default function AnalyticsScreen() {
             <View style={styles.performanceCard}>
               <View style={styles.performanceRow}>
                 <View style={styles.performanceLabel}>
-                  <BarChart3 size={20} color="#F59E0B" />
+                  <BarChart3 size={20} color={tc("#F59E0B")} />
                   <Text style={styles.performanceText}>Most Visited</Text>
                 </View>
                 <Text style={styles.performanceValue}>{analytics?.topCategory || 'General'}</Text>
@@ -279,17 +282,17 @@ export default function AnalyticsScreen() {
             style={styles.actionButton}
             onPress={() => router.push('/my-sessions')}
           >
-            <Users size={20} color="#FFFFFF" />
+            <Users size={20} color={tc("#FFFFFF")} />
             <Text style={styles.actionButtonText}>
               {analytics?.userType === 'expert' ? 'View Sessions' : 'Session History'}
             </Text>
           </TouchableOpacity>
           
           <TouchableOpacity
-            style={[styles.actionButton, { backgroundColor: '#059669' }]}
+            style={[styles.actionButton, { backgroundColor: tc('#059669', 'bg') }]}
             onPress={() => router.push(analytics?.userType === 'expert' ? '/wallet' : '/wallet-topup')}
           >
-            <DollarSign size={20} color="#FFFFFF" />
+            <DollarSign size={20} color={tc("#FFFFFF")} />
             <Text style={styles.actionButtonText}>
               {analytics?.userType === 'expert' ? 'Withdraw Earnings' : 'Top-up Wallet'}
             </Text>
@@ -302,10 +305,10 @@ export default function AnalyticsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   headerGradient: {
     paddingVertical: 16,
@@ -318,7 +321,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#FFFFFF',
   },
   loadingContainer: {
@@ -329,6 +332,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 12,
     fontSize: 16,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
   },
   content: {
@@ -341,7 +345,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#111827',
     marginBottom: 12,
   },
@@ -374,12 +378,13 @@ const styles = StyleSheet.create({
   },
   metricValue: {
     fontSize: 20,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#111827',
     marginBottom: 4,
   },
   metricLabel: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
   },
   breakdownContainer: {
@@ -419,6 +424,7 @@ const styles = StyleSheet.create({
   },
   legendText: {
     fontSize: 13,
+    fontFamily: 'Inter-Regular',
     color: '#374151',
   },
   performanceCard: {
@@ -446,11 +452,11 @@ const styles = StyleSheet.create({
   performanceText: {
     fontSize: 14,
     color: '#374151',
-    fontWeight: '500',
+    fontFamily: 'Inter-Medium',
   },
   performanceValue: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#111827',
   },
   chartContainer: {
@@ -481,10 +487,11 @@ const styles = StyleSheet.create({
   dayLabel: {
     fontSize: 11,
     color: '#6B7280',
-    fontWeight: '500',
+    fontFamily: 'Inter-Medium',
   },
   barValue: {
     fontSize: 10,
+    fontFamily: 'Inter-Regular',
     color: '#374151',
   },
   actionSection: {
@@ -504,7 +511,7 @@ const styles = StyleSheet.create({
   },
   actionButtonText: {
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#FFFFFF',
   },
 });

@@ -1,7 +1,9 @@
 import { Link, Stack } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
+import { useThemeRefresh, themedStyles } from '../utils/theme';
 
 export default function NotFoundScreen() {
+  useThemeRefresh();
   return (
     <>
       <Stack.Screen options={{ title: 'Oops!' }} />
@@ -15,7 +17,7 @@ export default function NotFoundScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
     alignItems: 'center',
@@ -24,7 +26,7 @@ const styles = StyleSheet.create({
   },
   text: {
     fontSize: 20,
-    fontWeight: 600,
+    fontFamily: 'Inter-SemiBold',
   },
   link: {
     marginTop: 15,

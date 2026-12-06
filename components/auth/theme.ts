@@ -1,3 +1,5 @@
+import { FONTS } from '../../constants/Typography';
+
 // Shared look for the sign-in screens.
 export const authColors = {
   primary: '#2563EB',
@@ -16,8 +18,8 @@ export const authColors = {
 };
 
 export const authFonts = {
-  regular: 'Inter-Regular',
-  medium: 'Inter-Medium',
-  semibold: 'Inter-SemiBold',
-  bold: 'Inter-Bold',
+  regular: FONTS.regular,
+  medium: FONTS.medium,
+  semibold: FONTS.semibold,
+  bold: FONTS.bold,
 };

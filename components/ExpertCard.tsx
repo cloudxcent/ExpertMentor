@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
 import { Star, Clock, Phone, MessageCircle } from 'lucide-react-native';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface Expert {
   id: string;
@@ -23,6 +24,7 @@ interface ExpertCardProps {
 }
 
 export default function ExpertCard({ expert, onPress, onChat, onCall }: ExpertCardProps) {
+  useThemeRefresh();
   return (
     <TouchableOpacity style={styles.card} onPress={onPress}>
       <View style={styles.header}>
@@ -35,11 +37,11 @@ export default function ExpertCard({ expert, onPress, onChat, onCall }: ExpertCa
           <Text style={styles.expertise}>{expert.expertise}</Text>
           <View style={styles.stats}>
             <View style={styles.statItem}>
-              <Star size={14} color="#F59E0B" />
+              <Star size={14} color={tc("#F59E0B")} />
               <Text style={styles.statText}>{expert.rating}</Text>
             </View>
             <View style={styles.statItem}>
-              <Clock size={14} color="#6B7280" />
+              <Clock size={14} color={tc("#6B7280")} />
               <Text style={styles.statText}>{expert.experience} yrs</Text>
             </View>
             <View style={styles.statItem}>
@@ -51,11 +53,11 @@ export default function ExpertCard({ expert, onPress, onChat, onCall }: ExpertCa
       
       <View style={styles.actions}>
         <TouchableOpacity style={styles.chatButton} onPress={onChat}>
-          <MessageCircle size={16} color="#2563EB" />
+          <MessageCircle size={16} color={tc("#2563EB")} />
           <Text style={styles.chatButtonText}>₹{expert.chatRate}/min</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.callButton} onPress={onCall}>
-          <Phone size={16} color="#059669" />
+          <Phone size={16} color={tc("#059669")} />
           <Text style={styles.callButtonText}>₹{expert.callRate}/min</Text>
         </TouchableOpacity>
       </View>
@@ -63,7 +65,7 @@ export default function ExpertCard({ expert, onPress, onChat, onCall }: ExpertCa
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,

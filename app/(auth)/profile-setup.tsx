@@ -2,9 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, ScrollView, ActivityIndicator } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
-import { User, Briefcase, DollarSign, Tag, ArrowRight, MessageCircle, Phone } from 'lucide-react-native';
+import { User, Briefcase, DollarSign, Tag, ArrowRight, ArrowLeft, MessageCircle, Phone } from 'lucide-react-native';
 import { auth, db } from '../../config/firebase';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { Mode, roleFields, rolesOf } from '../../utils/userMode';
+import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 
 interface ProfileData {
   name: string;
@@ -17,8 +19,17 @@ interface ProfileData {
 }
 
 export default function ProfileSetupScreen() {
+  useThemeRefresh();
   const params = useLocalSearchParams();
   const userType = (params.userType as 'expert' | 'client') || 'client';
+  // Chosen on the role screen: 'client', 'expert' or both, plus which mode opens first.
+  const chosenRoles: Mode[] =
+    typeof params.roles === 'string' && params.roles
+      ? (params.roles.split(',').filter((r) => r === 'client' || r === 'expert') as Mode[])
+      : [userType];
+  const chosenMode: Mode = params.activeMode === 'expert' || params.activeMode === 'client' ? params.activeMode : chosenRoles[0];
+  /** Set when an existing user adds the expert role from their Profile. */
+  const isUpgrade = params.upgrade === '1';
 
   const [formData, setFormData] = useState<ProfileData>({
     name: '',
@@ -38,8 +49,18 @@ export default function ProfileSetupScreen() {
     if (!user) return;
     getDoc(doc(db, 'profiles', user.uid))
       .then((snap) => {
-        const savedName = (snap.exists() && snap.data().name) || user.displayName || '';
-        if (savedName) setFormData((prev) => (prev.name ? prev : { ...prev, name: savedName }));
+        const saved = snap.exists() ? snap.data() : {};
+        // "Unknown" is the placeholder for phone/email sign-ins, so don't prefill it.
+        const savedName = (saved.name !== 'Unknown' && saved.name) || user.displayName || '';
+        setFormData((prev) => ({
+          ...prev,
+          name: prev.name || savedName,
+          bio: prev.bio || saved.bio || '',
+          experience: prev.experience || (saved.experience ? String(saved.experience) : ''),
+          expertise: prev.expertise || saved.expertise || '',
+          chatRate: prev.chatRate || (saved.chatRate ? String(saved.chatRate) : ''),
+          callRate: prev.callRate || (saved.callRate ? String(saved.callRate) : ''),
+        }));
       })
       .catch(() => {});
   }, []);
@@ -101,21 +122,28 @@ export default function ProfileSetupScreen() {
         id: user.uid,
         name: formData.name,
         bio: formData.bio,
-        ...(user.email ? { email: user.email } : {}),
+        // Test-OTP accounts use a synthetic login email; the real one is already on the profile.
+        ...(user.email && !user.email.endsWith('.test') ? { email: user.email } : {}),
         ...(user.phoneNumber ? { phoneNumber: user.phoneNumber } : {}),
-        userType: formData.userType,
+        ...roleFields(chosenRoles, chosenMode),
         experience: formData.experience || null,
         expertise: formData.expertise || null,
         chatRate: formData.chatRate ? Number(formData.chatRate) : 0,
         callRate: formData.callRate ? Number(formData.callRate) : 0,
         isOnline: true,
         profileComplete: true,
+        onboardingDone: true,
         updatedAt: new Date().toISOString()
       };
 
       // Check if profile exists
       const docRef = doc(db, 'profiles', user.uid);
       const docSnap = await getDoc(docRef);
+      if (isUpgrade && docSnap.exists()) {
+        // Keep the roles the user already had (e.g. client) and add the new one.
+        const roles = Array.from(new Set<Mode>([...rolesOf(docSnap.data()), ...chosenRoles]));
+        Object.assign(profilePayload, roleFields(roles, chosenMode));
+      }
 
       console.log('[ProfileSetup] Profile exists:', docSnap.exists());
 
@@ -137,16 +165,73 @@ export default function ProfileSetupScreen() {
     }
   };
 
+  const [isSkipping, setIsSkipping] = useState(false);
+
+  /** Back: new users return to the role choice; people coming from the app return where they were. */
+  const handleBack = () => {
+    if (isUpgrade) {
+      if (router.canGoBack()) router.back();
+      else router.replace('/(tabs)');
+      return;
+    }
+    router.replace('/(auth)/user-type-selection');
+  };
+
+  /**
+   * Skip: go into the app now and finish later from the Home "Complete your profile" card.
+   * Without expertise and prices an expert can't be listed yet, so new users start in Advice
+   * mode and can add the expert role later from Profile.
+   */
+  const handleSkip = async () => {
+    if (isSkipping || isLoading) return;
+    if (isUpgrade) {
+      handleBack();
+      return;
+    }
+    const user = auth.currentUser;
+    if (!user) {
+      router.replace('/(auth)/login');
+      return;
+    }
+    setIsSkipping(true);
+    try {
+      await setDoc(doc(db, 'profiles', user.uid), { ...roleFields(['client'], 'client'), onboardingDone: true }, { merge: true });
+      router.replace('/(tabs)');
+    } catch (err) {
+      console.error('[ProfileSetup] skip failed:', err);
+      setError('Could not skip right now. Please try again.');
+      setIsSkipping(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <LinearGradient
-        colors={['#EBF4FF', '#FFFFFF']}
+        colors={[tc('#EBF4FF', 'bg'), tc('#FFFFFF', 'bg')]}
         style={styles.gradient}
       >
+        <View style={styles.topBar}>
+          <TouchableOpacity
+            onPress={handleBack}
+            style={styles.backButton}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <ArrowLeft size={22} color={tc("#1F2937")} />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={handleSkip} disabled={isSkipping} hitSlop={8} accessibilityRole="button">
+            {isSkipping ? (
+              <ActivityIndicator size="small" color={tc("#2563EB")} />
+            ) : (
+              <Text style={styles.skipText}>{isUpgrade ? 'Not now' : 'Skip'}</Text>
+            )}
+          </TouchableOpacity>
+        </View>
         <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
           <View style={styles.content}>
             <View style={styles.header}>
-              <Text style={styles.title}>Complete Your Profile</Text>
+              <Text style={styles.title}>{isUpgrade ? 'Become an Expert' : 'Complete Your Profile'}</Text>
               <Text style={styles.subtitle}>
                 {userType === 'expert'
                   ? 'Share your expertise and help others'
@@ -158,7 +243,7 @@ export default function ProfileSetupScreen() {
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Full Name *</Text>
                 <View style={styles.inputContainer}>
-                  <User size={20} color="#6B7280" />
+                  <User size={20} color={tc("#6B7280")} />
                   <TextInput
                     style={styles.input}
                     value={formData.name}
@@ -195,7 +280,7 @@ export default function ProfileSetupScreen() {
                   <View style={styles.inputGroup}>
                     <Text style={styles.label}>Years of Experience *</Text>
                     <View style={styles.inputContainer}>
-                      <Briefcase size={20} color="#6B7280" />
+                      <Briefcase size={20} color={tc("#6B7280")} />
                       <TextInput
                         style={styles.input}
                         value={formData.experience}
@@ -212,7 +297,7 @@ export default function ProfileSetupScreen() {
                   <View style={styles.inputGroup}>
                     <Text style={styles.label}>Areas of Expertise *</Text>
                     <View style={styles.inputContainer}>
-                      <Tag size={20} color="#6B7280" />
+                      <Tag size={20} color={tc("#6B7280")} />
                       <TextInput
                         style={styles.input}
                         value={formData.expertise}
@@ -231,7 +316,7 @@ export default function ProfileSetupScreen() {
                       <View style={styles.rateInput}>
                         <Text style={styles.label}>Chat Rate *</Text>
                         <View style={styles.inputContainer}>
-                          <MessageCircle size={18} color="#6B7280" />
+                          <MessageCircle size={18} color={tc("#6B7280")} />
                           <Text style={styles.currencySymbol}>₹</Text>
                           <TextInput
                             style={styles.input}
@@ -250,7 +335,7 @@ export default function ProfileSetupScreen() {
                       <View style={styles.rateInput}>
                         <Text style={styles.label}>Call Rate *</Text>
                         <View style={styles.inputContainer}>
-                          <Phone size={18} color="#6B7280" />
+                          <Phone size={18} color={tc("#6B7280")} />
                           <Text style={styles.currencySymbol}>₹</Text>
                           <TextInput
                             style={styles.input}
@@ -280,11 +365,11 @@ export default function ProfileSetupScreen() {
                 disabled={isLoading}
               >
                 {isLoading ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={tc("#FFFFFF")} />
                 ) : (
                   <>
                     <Text style={styles.buttonText}>Complete Setup</Text>
-                    <ArrowRight size={20} color="#FFFFFF" />
+                    <ArrowRight size={20} color={tc("#FFFFFF")} />
                   </>
                 )}
               </TouchableOpacity>
@@ -296,7 +381,7 @@ export default function ProfileSetupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
   },
@@ -308,7 +393,32 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 24,
-    paddingTop: 48,
+    paddingTop: 8,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skipText: {
+    fontSize: 15,
+    fontFamily: 'Inter-SemiBold',
+    color: '#2563EB',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
   },
   header: {
     alignItems: 'center',

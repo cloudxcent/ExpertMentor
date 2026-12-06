@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { ArrowLeft, Send, Bot, User } from 'lucide-react-native';
+import GradientHeader from '../components/GradientHeader';
+import PageBackground from '../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface Message {
   id: string;
@@ -11,6 +14,7 @@ interface Message {
 }
 
 export default function LiveChatScreen() {
+  useThemeRefresh();
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',
@@ -54,9 +58,9 @@ export default function LiveChatScreen() {
     >
       <View style={styles.messageHeader}>
         {message.sender === 'support' ? (
-          <Bot size={16} color="#2563EB" />
+          <Bot size={16} color={tc("#2563EB")} />
         ) : (
-          <User size={16} color="#FFFFFF" />
+          <User size={16} color={tc("#FFFFFF")} />
         )}
         <Text style={[
           styles.messageSender,
@@ -85,12 +89,13 @@ export default function LiveChatScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
         >
-          <ArrowLeft size={24} color="#1F2937" />
+          <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
         <View style={styles.headerInfo}>
           <Text style={styles.headerTitle}>Live Support Chat</Text>
@@ -100,7 +105,7 @@ export default function LiveChatScreen() {
           </View>
         </View>
         <View style={{ width: 40 }} />
-      </View>
+      </GradientHeader>
 
       <KeyboardAvoidingView
         style={styles.content}
@@ -123,7 +128,7 @@ export default function LiveChatScreen() {
             value={inputText}
             onChangeText={setInputText}
             placeholder="Type your message..."
-            placeholderTextColor="#9CA3AF"
+            placeholderTextColor={tc("#9CA3AF")}
             multiline
             maxLength={500}
           />
@@ -132,7 +137,7 @@ export default function LiveChatScreen() {
             onPress={handleSend}
             disabled={!inputText.trim()}
           >
-            <Send size={20} color="#FFFFFF" />
+            <Send size={20} color={tc("#FFFFFF")} />
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -140,10 +145,10 @@ export default function LiveChatScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   header: {
     flexDirection: 'row',
@@ -151,8 +156,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 24,
     paddingVertical: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
   },
   backButton: {
@@ -168,7 +173,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontFamily: 'Inter-SemiBold',
-    color: '#1F2937',
+    color: '#FFFFFF',
     marginBottom: 4,
   },
   statusIndicator: {

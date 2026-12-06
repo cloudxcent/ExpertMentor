@@ -17,6 +17,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { auth } from '../config/firebase';
 import { useWallet } from '../utils/useWallet';
 import { formatCurrency } from '../utils/pricing';
+import { HEADER_GRADIENT } from '../constants/Colors';
+import PageBackground from '../components/PageBackground';
+import GradientHeader from '../components/GradientHeader';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 const PRESET_AMOUNTS = [10, 25, 50, 100, 250, 500];
 const PAYMENT_METHODS = [
@@ -26,6 +30,7 @@ const PAYMENT_METHODS = [
 ];
 
 export default function WalletScreen() {
+  useThemeRefresh();
   const [userId, setUserId] = useState<string | null>(null);
   const [customAmount, setCustomAmount] = useState('');
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
@@ -119,17 +124,18 @@ export default function WalletScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
           activeOpacity={0.7}
         >
-          <ArrowLeft size={24} color="#1F2937" />
+          <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Add Balance to Wallet</Text>
         <View style={styles.headerSpacer} />
-      </View>
+      </GradientHeader>
 
       <ScrollView
         style={styles.content}
@@ -138,9 +144,9 @@ export default function WalletScreen() {
       >
         {/* Current Balance Card */}
         <LinearGradient
-          colors={['#3B82F6', '#2563EB']}
+          colors={HEADER_GRADIENT}
           start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+          end={{ x: 0, y: 1 }}
           style={styles.balanceCard}
         >
           <View style={styles.balanceCardContent}>
@@ -148,12 +154,12 @@ export default function WalletScreen() {
               <View>
                 <Text style={styles.balanceLabel}>Current Balance</Text>
                 {wallet.isLoading ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
+                  <ActivityIndicator color={tc("#FFFFFF")} size="small" />
                 ) : (
                   <Text style={styles.balanceAmount}>{formatCurrency(wallet.balance)}</Text>
                 )}
               </View>
-              <Wallet size={40} color="#FFFFFF" />
+              <Wallet size={40} color={tc("#FFFFFF")} />
             </View>
           </View>
         </LinearGradient>
@@ -196,7 +202,7 @@ export default function WalletScreen() {
               keyboardType="decimal-pad"
               value={customAmount}
               onChangeText={handleCustomAmount}
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={tc("#9CA3AF")}
             />
           </View>
           {customAmount && parseFloat(customAmount) > 0 && (
@@ -230,7 +236,7 @@ export default function WalletScreen() {
                   {method.label}
                 </Text>
                 {selectedPaymentMethod === method.id && (
-                  <CheckCircle size={20} color="#3B82F6" style={styles.checkIcon} />
+                  <CheckCircle size={20} color={tc("#3B82F6")} style={styles.checkIcon} />
                 )}
               </TouchableOpacity>
             ))}
@@ -277,10 +283,10 @@ export default function WalletScreen() {
           activeOpacity={0.7}
         >
           {isProcessing ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
+            <ActivityIndicator color={tc("#FFFFFF")} size="small" />
           ) : (
             <>
-              <Plus size={20} color="#FFFFFF" />
+              <Plus size={20} color={tc("#FFFFFF")} />
               <Text style={styles.addBalanceButtonText}>Add Balance</Text>
             </>
           )}
@@ -296,7 +302,7 @@ export default function WalletScreen() {
       >
         <View style={styles.successModalContainer}>
           <View style={styles.successModalContent}>
-            <CheckCircle size={64} color="#10B981" />
+            <CheckCircle size={64} color={tc("#10B981")} />
             <Text style={styles.successTitle}>Balance Added!</Text>
             <Text style={styles.successMessage}>
               {formatCurrency(successAmount)} has been added to your wallet.
@@ -308,10 +314,10 @@ export default function WalletScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
   },
   header: {
     flexDirection: 'row',
@@ -319,7 +325,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
   },
   backButton: {
@@ -327,8 +333,8 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '700',
-    color: '#1F2937',
+    fontFamily: 'Inter-Bold',
+    color: '#FFFFFF',
     flex: 1,
     textAlign: 'center',
   },
@@ -364,11 +370,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: 'rgba(255, 255, 255, 0.8)',
     marginBottom: 8,
-    fontWeight: '500',
+    fontFamily: 'Inter-Medium',
   },
   balanceAmount: {
     fontSize: 32,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#FFFFFF',
   },
   section: {
@@ -376,7 +382,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1F2937',
   },
   presetsGrid: {
@@ -401,7 +407,7 @@ const styles = StyleSheet.create({
   },
   presetButtonText: {
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#6B7280',
   },
   presetButtonTextSelected: {
@@ -420,19 +426,19 @@ const styles = StyleSheet.create({
   customAmountInput: {
     flex: 1,
     fontSize: 16,
-    fontWeight: '500',
+    fontFamily: 'Inter-Medium',
     color: '#1F2937',
     padding: 0,
   },
   currencySymbol: {
     fontSize: 20,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#3B82F6',
   },
   customAmountDisplay: {
     fontSize: 12,
     color: '#3B82F6',
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     marginTop: 4,
   },
   paymentMethodsContainer: {
@@ -454,11 +460,12 @@ const styles = StyleSheet.create({
   },
   paymentMethodIcon: {
     fontSize: 20,
+    fontFamily: 'Inter-Regular',
   },
   paymentMethodLabel: {
     flex: 1,
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#6B7280',
   },
   paymentMethodLabelSelected: {
@@ -483,12 +490,12 @@ const styles = StyleSheet.create({
   summaryLabel: {
     fontSize: 13,
     color: '#047857',
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
   },
   summaryValue: {
     fontSize: 14,
     color: '#047857',
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
   },
   infoBox: {
     backgroundColor: '#FEF3C7',
@@ -500,12 +507,13 @@ const styles = StyleSheet.create({
   },
   infoTitle: {
     fontSize: 13,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#92400E',
     marginBottom: 4,
   },
   infoText: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#92400E',
     lineHeight: 16,
   },
@@ -530,7 +538,7 @@ const styles = StyleSheet.create({
   },
   addBalanceButtonText: {
     fontSize: 16,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#FFFFFF',
   },
   successModalContainer: {
@@ -550,11 +558,12 @@ const styles = StyleSheet.create({
   },
   successTitle: {
     fontSize: 20,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#10B981',
   },
   successMessage: {
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
     textAlign: 'center',
     lineHeight: 20,

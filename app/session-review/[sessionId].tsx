@@ -3,8 +3,12 @@ import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView, TextInput, Aler
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Star, Send } from 'lucide-react-native';
+import GradientHeader from '../../components/GradientHeader';
+import PageBackground from '../../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 
 export default function SessionReviewScreen() {
+  useThemeRefresh();
   const { sessionId, expertName, expertImage, sessionType, duration, cost } = useLocalSearchParams();
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
@@ -39,8 +43,8 @@ export default function SessionReviewScreen() {
         >
           <Star
             size={32}
-            color="#F59E0B"
-            fill={star <= rating ? "#F59E0B" : "none"}
+            color={tc("#F59E0B")}
+            fill={star <= rating ? tc("#F59E0B") : "none"}
           />
         </TouchableOpacity>
       ))}
@@ -49,19 +53,17 @@ export default function SessionReviewScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <ArrowLeft size={24} color="#374151" />
+          <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Rate Session</Text>
         <View style={styles.placeholder} />
-      </View>
+      </GradientHeader>
 
       <View style={styles.content}>
-        <LinearGradient
-          colors={['#2563EB', '#1D4ED8']}
-          style={styles.sessionCard}
-        >
+        <GradientHeader style={styles.sessionCard}>
           <Image 
             source={{ uri: expertImage as string }} 
             style={styles.expertImage} 
@@ -70,7 +72,7 @@ export default function SessionReviewScreen() {
           <Text style={styles.sessionDetails}>
             {sessionType === 'call' ? 'Voice Call' : 'Chat Session'} • {duration} • ₹{cost}
           </Text>
-        </LinearGradient>
+        </GradientHeader>
 
         <View style={styles.reviewForm}>
           <Text style={styles.ratingTitle}>How was your session?</Text>
@@ -92,7 +94,7 @@ export default function SessionReviewScreen() {
             onPress={handleSubmitReview}
             disabled={isSubmitting}
           >
-            <Send size={20} color="#FFFFFF" />
+            <Send size={20} color={tc("#FFFFFF")} />
             <Text style={styles.submitButtonText}>
               {isSubmitting ? 'Submitting...' : 'Submit Review'}
             </Text>
@@ -103,10 +105,10 @@ export default function SessionReviewScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   header: {
     flexDirection: 'row',
@@ -114,22 +116,22 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 24,
     paddingVertical: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
   },
   backButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 20,
     fontFamily: 'Inter-Bold',
-    color: '#1F2937',
+    color: '#FFFFFF',
   },
   placeholder: {
     width: 40,

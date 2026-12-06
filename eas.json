@@ -1,8 +1,12 @@
 {
   "build": {
     "preview": {
+      "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_TEST_OTP_IN_RELEASE": "true"
       }
     },
     "preview2": {

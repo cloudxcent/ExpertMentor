@@ -53,6 +53,9 @@ export const subscribeToExpertsList = (
       querySnapshot.forEach((doc) => {
         const profile = doc.data();
 
+        // Accounts scheduled for deletion are hidden from listings.
+        if (profile.deletionStatus === 'pending') return;
+
         // Skip current user
         if (profile.id === currentUserId) {
           return;

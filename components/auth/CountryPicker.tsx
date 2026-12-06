@@ -3,6 +3,7 @@ import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native
 import { Check, X } from 'lucide-react-native';
 import { COUNTRIES, Country } from '../../utils/countries';
 import { authColors, authFonts } from './theme';
+import { useThemeRefresh, themedStyles } from '../../utils/theme';
 
 interface Props {
   visible: boolean;
@@ -13,6 +14,7 @@ interface Props {
 
 /** Bottom sheet for choosing the dialling code. */
 export default function CountryPicker({ visible, selected, onSelect, onClose }: Props) {
+  useThemeRefresh();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close country list" />
@@ -52,7 +54,7 @@ export default function CountryPicker({ visible, selected, onSelect, onClose }: 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   backdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.45)' },
   sheet: {
     backgroundColor: authColors.surface,
@@ -79,7 +81,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: authFonts.semibold, fontSize: 17, color: authColors.text },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14 },
   rowPressed: { backgroundColor: authColors.background },
-  flag: { fontSize: 22, marginRight: 14 },
+  flag: { fontSize: 22, fontFamily: 'Inter-Regular', marginRight: 14 },
   name: { flex: 1, fontFamily: authFonts.medium, fontSize: 15, color: authColors.text },
   dial: { fontFamily: authFonts.medium, fontSize: 15, color: authColors.textMuted },
 });

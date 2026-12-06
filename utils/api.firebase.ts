@@ -127,6 +127,7 @@ export const api = {
 
       querySnapshot.forEach((doc) => {
         const data = doc.data();
+        if (data.deletionStatus === 'pending') return; // scheduled for deletion
         if (searchQuery) {
           const searchLower = searchQuery.toLowerCase();
           const nameMatch = data.name?.toLowerCase().includes(searchLower);

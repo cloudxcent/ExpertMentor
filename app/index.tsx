@@ -6,8 +6,12 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { INTRO_SEEN_KEY } from '../utils/introStorage';
+import { canUseApp } from '../utils/authService';
+import { isPendingDeletion } from '../utils/accountDeletion';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 export default function IndexScreen() {
+  useThemeRefresh();
   const [redirectTo, setRedirectTo] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,8 +42,10 @@ export default function IndexScreen() {
         const profileSnap = await getDoc(profileRef);
         console.log('[Index] Profile exists in Firestore:', profileSnap.exists());
 
-        // A profile document is created at sign-in, so also require it to be completed.
-        if (profileSnap.exists() && profileSnap.data().profileComplete) {
+        // A profile document is created at sign-in; it can use the app once onboarding is done or skipped.
+        if (profileSnap.exists() && isPendingDeletion(profileSnap.data())) {
+          setRedirectTo('/(auth)/reactivate-account');
+        } else if (profileSnap.exists() && canUseApp(profileSnap.data())) {
           console.log('[Index] ✓ User authenticated + profile, redirecting to tabs');
           setRedirectTo('/(tabs)');
         } else {
@@ -66,7 +72,7 @@ export default function IndexScreen() {
     console.log('[Index] Still loading, showing spinner');
     return (
       <View style={styles.container}>
-        <ActivityIndicator size="large" color="#2563EB" />
+        <ActivityIndicator size="large" color={tc("#2563EB")} />
       </View>
     );
   }
@@ -75,7 +81,7 @@ export default function IndexScreen() {
   return <Redirect href={redirectTo as any} />;
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',

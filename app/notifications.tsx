@@ -4,6 +4,10 @@ import { router, useFocusEffect } from 'expo-router';
 import { ArrowLeft, Bell, MessageCircle, Star, DollarSign, CheckCircle, AlertCircle } from 'lucide-react-native';
 import { auth } from '../config/firebase';
 import { api } from '../utils/api';
+import OfferNotifications from '../components/home/OfferNotifications';
+import GradientHeader from '../components/GradientHeader';
+import PageBackground from '../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface Notification {
   id: string;
@@ -24,6 +28,7 @@ interface UnreadMessage {
 }
 
 export default function NotificationsScreen() {
+  useThemeRefresh();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadMessages, setUnreadMessages] = useState<UnreadMessage[]>([]);
   const [totalUnreadCount, setTotalUnreadCount] = useState(0);
@@ -147,17 +152,17 @@ export default function NotificationsScreen() {
   const getNotificationIcon = (type: string) => {
     switch (type) {
       case 'message':
-        return <MessageCircle size={20} color="#2563EB" />;
+        return <MessageCircle size={20} color={tc("#2563EB")} />;
       case 'review':
-        return <Star size={20} color="#F59E0B" />;
+        return <Star size={20} color={tc("#F59E0B")} />;
       case 'payment':
       case 'session_completed':
-        return <DollarSign size={20} color="#059669" />;
+        return <DollarSign size={20} color={tc("#059669")} />;
       case 'session_request':
       case 'session_accepted':
-        return <CheckCircle size={20} color="#7C3AED" />;
+        return <CheckCircle size={20} color={tc("#7C3AED")} />;
       default:
-        return <Bell size={20} color="#6B7280" />;
+        return <Bell size={20} color={tc("#6B7280")} />;
     }
   };
 
@@ -181,12 +186,13 @@ export default function NotificationsScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
         >
-          <ArrowLeft size={24} color="#1F2937" />
+          <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Notifications</Text>
         {(unreadCount > 0 || totalUnreadCount > 0) && (
@@ -195,7 +201,7 @@ export default function NotificationsScreen() {
           </TouchableOpacity>
         )}
         {unreadCount === 0 && totalUnreadCount === 0 && <View style={{ width: 40 }} />}
-      </View>
+      </GradientHeader>
 
       <ScrollView
         style={styles.content}
@@ -204,11 +210,13 @@ export default function NotificationsScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
         }
       >
+        <OfferNotifications />
+
         {/* Unread Messages Section */}
         {totalUnreadCount > 0 && (
           <View>
             <View style={styles.sectionHeader}>
-              <MessageCircle size={18} color="#2563EB" />
+              <MessageCircle size={18} color={tc("#2563EB")} />
               <Text style={styles.sectionTitle}>Unread Messages</Text>
               <View style={styles.unreadBadge}>
                 <Text style={styles.unreadBadgeText}>{totalUnreadCount}</Text>
@@ -216,7 +224,7 @@ export default function NotificationsScreen() {
             </View>
             <View style={styles.messagesSummary}>
               <View style={styles.messageCountContainer}>
-                <AlertCircle size={20} color="#EF4444" />
+                <AlertCircle size={20} color={tc("#EF4444")} />
                 <Text style={styles.messageSummaryText}>
                   You have {totalUnreadCount} unread {totalUnreadCount === 1 ? 'message' : 'messages'} waiting
                 </Text>
@@ -234,7 +242,7 @@ export default function NotificationsScreen() {
         {/* Notifications Section */}
         {notifications.length === 0 && totalUnreadCount === 0 && !isLoading && (
           <View style={styles.emptyState}>
-            <Bell size={48} color="#D1D5DB" />
+            <Bell size={48} color={tc("#D1D5DB")} />
             <Text style={styles.emptyTitle}>No notifications yet</Text>
             <Text style={styles.emptyText}>
               When you get notifications, they'll show up here
@@ -263,7 +271,7 @@ export default function NotificationsScreen() {
                 <Text style={styles.notificationTitle}>{notification.title}</Text>
                 {notification.type === 'message' && (
                   <View style={styles.messageBadge}>
-                    <MessageCircle size={16} color="#2563EB" />
+                    <MessageCircle size={16} color={tc("#2563EB")} />
                   </View>
                 )}
               </View>
@@ -283,10 +291,10 @@ export default function NotificationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   header: {
     flexDirection: 'row',
@@ -294,8 +302,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 24,
     paddingVertical: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
   },
   backButton: {
@@ -307,12 +315,12 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontFamily: 'Inter-SemiBold',
-    color: '#1F2937',
+    color: '#FFFFFF',
   },
   markAllText: {
     fontSize: 14,
     fontFamily: 'Inter-Medium',
-    color: '#2563EB',
+    color: '#FFFFFF',
   },
   content: {
     flex: 1,
@@ -322,8 +330,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 24,
     paddingVertical: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#F3F4F6',
     marginTop: 8,
   },

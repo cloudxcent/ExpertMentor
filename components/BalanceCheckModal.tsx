@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, Modal, SafeAreaView } from 'r
 import { AlertTriangle, ArrowRight } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { formatCurrency } from '../utils/pricing';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface BalanceCheckModalProps {
   visible: boolean;
@@ -23,6 +24,7 @@ export default function BalanceCheckModal({
   onAddBalance,
   onDismiss,
 }: BalanceCheckModalProps) {
+  useThemeRefresh();
   const shortfallAmount = requiredAmount - currentBalance;
   const sessionTypeLabel = sessionType === 'audio' ? 'Audio Call' : sessionType === 'video' ? 'Video Call' : 'Chat';
 
@@ -37,11 +39,11 @@ export default function BalanceCheckModal({
         <View style={styles.backdrop} />
         <View style={styles.modalContent}>
           <LinearGradient
-            colors={['#FEF3C7', '#FED7AA']}
+            colors={[tc('#FEF3C7', 'bg'), tc('#FED7AA', 'bg')]}
             style={styles.headerGradient}
           >
             <View style={styles.header}>
-              <AlertTriangle size={48} color="#D97706" />
+              <AlertTriangle size={48} color={tc("#D97706")} />
               <Text style={styles.headerTitle}>Insufficient Balance</Text>
             </View>
           </LinearGradient>
@@ -101,7 +103,7 @@ export default function BalanceCheckModal({
               activeOpacity={0.7}
             >
               <Text style={styles.addBalanceButtonText}>Add Balance</Text>
-              <ArrowRight size={20} color="#FFFFFF" style={styles.buttonIcon} />
+              <ArrowRight size={20} color={tc("#FFFFFF")} style={styles.buttonIcon} />
             </TouchableOpacity>
           </View>
         </View>
@@ -110,7 +112,7 @@ export default function BalanceCheckModal({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
     justifyContent: 'center',
@@ -143,7 +145,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 20,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#92400E',
     textAlign: 'center',
   },
@@ -154,6 +156,7 @@ const styles = StyleSheet.create({
   },
   description: {
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     color: '#4B5563',
     lineHeight: 20,
     textAlign: 'center',
@@ -172,22 +175,22 @@ const styles = StyleSheet.create({
   balanceLabel: {
     fontSize: 13,
     color: '#6B7280',
-    fontWeight: '500',
+    fontFamily: 'Inter-Medium',
   },
   balanceValue: {
     fontSize: 13,
     color: '#1F2937',
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
   },
   shortfallLabel: {
     fontSize: 13,
     color: '#DC2626',
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
   },
   shortfallValue: {
     fontSize: 14,
     color: '#DC2626',
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
   },
   divider: {
     height: 1,
@@ -203,13 +206,14 @@ const styles = StyleSheet.create({
   },
   infoTitle: {
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#1E40AF',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   infoText: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#1E40AF',
     lineHeight: 18,
   },
@@ -232,7 +236,7 @@ const styles = StyleSheet.create({
   },
   dismissButtonText: {
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#4B5563',
   },
   addBalanceButton: {
@@ -248,7 +252,7 @@ const styles = StyleSheet.create({
   },
   addBalanceButtonText: {
     fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     color: '#FFFFFF',
   },
   buttonIcon: {

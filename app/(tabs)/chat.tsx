@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Image, ActivityIndicator, Badge, Alert } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Image, ActivityIndicator, Alert } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { MessageCircle, Clock, AlertCircle, Phone, Camera } from 'lucide-react-native';
 import { db, auth } from '../../config/firebase';
-import { collection, onSnapshot, getDoc, doc, getDocs, query, orderBy, where } from 'firebase/firestore';
+import { collection, onSnapshot, getDoc, doc, getDocs, query, orderBy, where, limit, getCountFromServer } from 'firebase/firestore';
 import { ensureMediaUrl } from '../../utils/firebaseStorageUrl';
+import GradientHeader from '../../components/GradientHeader';
+import PageBackground from '../../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 
 interface ChatSession {
   id: string;
@@ -22,139 +25,126 @@ interface ChatSession {
 }
 
 export default function ChatTabScreen() {
+  useThemeRefresh();
   const [activeTab, setActiveTab] = useState<'active' | 'history'>('active');
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [totalUnreadCount, setTotalUnreadCount] = useState(0);
 
+  // Live listeners for this user's sessions; replaced on every focus, removed on blur.
+  const unsubscribersRef = useRef<(() => void)[]>([]);
+  const profileCacheRef = useRef(new Map<string, any>());
+
+  const stopListening = () => {
+    unsubscribersRef.current.forEach((u) => u());
+    unsubscribersRef.current = [];
+  };
+
+  /** Builds one list row: the other person's profile, last message and unread count, fetched in parallel. */
+  const buildSession = async (id: string, data: any, uid: string): Promise<ChatSession | null> => {
+    const { user1Id, user2Id, createdAt, lastMessageAt } = data;
+    const otherUserId = user1Id === uid ? user2Id : user1Id;
+    if (!otherUserId) return null;
+    const messagesRef = collection(db, 'chat_sessions', id, 'messages');
+
+    const cached = profileCacheRef.current.get(otherUserId);
+    const [profile, lastSnap, unreadSnap, countSnap] = await Promise.all([
+      cached
+        ? Promise.resolve(cached)
+        : getDoc(doc(db, 'profiles', otherUserId))
+            .then((s) => {
+              const p = s.exists() ? s.data() : null;
+              if (p) profileCacheRef.current.set(otherUserId, p);
+              return p;
+            })
+            .catch(() => null),
+      getDocs(query(messagesRef, orderBy('timestamp', 'desc'), limit(1))).catch(() => null),
+      getDocs(query(messagesRef, where('recipientId', '==', uid), where('isRead', '==', false))).catch(() => null),
+      getCountFromServer(messagesRef).catch(() => null),
+    ]);
+    if (!profile) return null;
+
+    const lastMsg = lastSnap?.docs[0]?.data();
+    const lastTime = lastMsg?.timestamp || lastMessageAt;
+    const lastMsgTime = lastTime?.toDate?.() || new Date(lastTime || 0);
+    return {
+      id,
+      user1Id,
+      user2Id,
+      otherUserId,
+      otherUserName: profile.name || 'Unknown',
+      otherUserImage: ensureMediaUrl(profile.avatarUrl),
+      lastMessage: lastMsg?.text?.substring(0, 50) || (lastMsg?.imageUrl ? '📷 Photo' : 'No messages yet'),
+      lastMessageAt: lastTime,
+      createdAt,
+      messageCount: countSnap?.data().count ?? 0,
+      unreadCount: unreadSnap?.size ?? 0,
+      isActive: Date.now() - lastMsgTime.getTime() < 24 * 60 * 60 * 1000, // message within 24 hours
+    };
+  };
+
   const loadUserAndSessions = async () => {
+    stopListening();
+    // Never leave the spinner up forever on a slow network.
+    const loadingGuard = setTimeout(() => setIsLoading(false), 8000);
     try {
-      setIsLoading(true);
+      await auth.authStateReady(); // auth may still be restoring right after app start
       const currentUser = auth.currentUser;
       if (!currentUser) {
         console.warn('[ChatTab] No authenticated user found');
         setIsLoading(false);
+        clearTimeout(loadingGuard);
         return;
       }
+      const uid = currentUser.uid;
 
-      console.log('[ChatTab] Loading sessions for user:', currentUser.uid);
+      // Only this user's sessions (they can be on either side), not the whole collection.
       const sessionsRef = collection(db, 'chat_sessions');
-      
-      const unsubscribe = onSnapshot(sessionsRef, async (snapshot) => {
-        console.log('[ChatTab] Snapshot received:', snapshot.size, 'total sessions');
-        const activeSessions: ChatSession[] = [];
-        let totalUnread = 0;
+      const docsBySide: Record<'a' | 'b', Map<string, any>> = { a: new Map(), b: new Map() };
+      let version = 0;
 
-        for (const docSnap of snapshot.docs) {
-          const sessionData = docSnap.data();
-          const { user1Id, user2Id, createdAt, lastMessageAt } = sessionData;
-
-          // Check if current user is part of this session
-          if (user1Id !== currentUser.uid && user2Id !== currentUser.uid) {
-            continue;
-          }
-
-          console.log('[ChatTab] Processing session:', docSnap.id);
-
-          const otherUserId = user1Id === currentUser.uid ? user2Id : user1Id;
-
-          try {
-            const otherUserRef = doc(db, 'profiles', otherUserId);
-            const otherUserSnap = await getDoc(otherUserRef);
-
-            if (otherUserSnap.exists()) {
-              const otherUserData = otherUserSnap.data();
-              
-              // Get last message and count
-              const messagesRef = collection(db, 'chat_sessions', docSnap.id, 'messages');
-              const messagesQuery = query(messagesRef, orderBy('timestamp', 'desc'));
-              
-              try {
-                const messagesSnap = await getDocs(messagesQuery);
-                let lastMessage = '';
-                let lastTime = lastMessageAt;
-                const messageCount = messagesSnap.docs.length;
-
-                // Count unread messages for current user
-                const unreadQuery = query(
-                  messagesRef,
-                  where('recipientId', '==', currentUser.uid),
-                  where('isRead', '==', false)
-                );
-                const unreadSnap = await getDocs(unreadQuery);
-                const unreadCount = unreadSnap.size;
-                totalUnread += unreadCount;
-
-                if (messagesSnap.docs.length > 0) {
-                  const lastMsg = messagesSnap.docs[0].data();
-                  lastMessage = lastMsg.text?.substring(0, 50) || '';
-                  lastTime = lastMsg.timestamp || lastMessageAt;
-                }
-
-                // Determine if chat is active (has messages in last 24 hours)
-                const now = new Date();
-                const lastMsgTime = lastTime?.toDate?.() || new Date(lastTime || 0);
-                const diffMinutes = Math.floor((now.getTime() - lastMsgTime.getTime()) / 60000);
-                const isActive = diffMinutes < 1440; // Active if message within 24 hours
-
-                activeSessions.push({
-                  id: docSnap.id,
-                  user1Id,
-                  user2Id,
-                  otherUserId,
-                  otherUserName: otherUserData.name || 'Unknown',
-                  otherUserImage: ensureMediaUrl(otherUserData.avatarUrl),
-                  lastMessage: lastMessage || 'No messages yet',
-                  lastMessageAt: lastTime,
-                  createdAt,
-                  messageCount,
-                  unreadCount,
-                  isActive
-                });
-              } catch (msgErr) {
-                console.log('[ChatTab] No messages in session yet');
-                activeSessions.push({
-                  id: docSnap.id,
-                  user1Id,
-                  user2Id,
-                  otherUserId,
-                  otherUserName: otherUserData.name || 'Unknown',
-                  otherUserImage: ensureMediaUrl(otherUserData.avatarUrl),
-                  lastMessage: 'No messages yet',
-                  lastMessageAt,
-                  createdAt,
-                  messageCount: 0,
-                  unreadCount: 0,
-                  isActive: false
-                });
-              }
-            }
-          } catch (err) {
-            console.error('[ChatTab] Error fetching user profile:', err);
-          }
-        }
-
-        console.log('[ChatTab] ✓ Loaded', activeSessions.length, 'sessions with', totalUnread, 'unread messages');
-        setTotalUnreadCount(totalUnread);
-        setSessions(activeSessions.sort((a, b) => {
-          const timeA = a.lastMessageAt?.toDate?.() || new Date(a.lastMessageAt || 0);
-          const timeB = b.lastMessageAt?.toDate?.() || new Date(b.lastMessageAt || 0);
-          return timeB.getTime() - timeA.getTime();
-        }));
+      const rebuild = async () => {
+        const myVersion = ++version;
+        const all = new Map([...docsBySide.a, ...docsBySide.b]);
+        const built = await Promise.all([...all].map(([id, data]) => buildSession(id, data, uid).catch(() => null)));
+        if (myVersion !== version) return; // a newer snapshot arrived meanwhile
+        const list = built.filter((s): s is ChatSession => !!s);
+        list.sort((x, y) => {
+          const tx = x.lastMessageAt?.toDate?.() || new Date(x.lastMessageAt || 0);
+          const ty = y.lastMessageAt?.toDate?.() || new Date(y.lastMessageAt || 0);
+          return ty.getTime() - tx.getTime();
+        });
+        setSessions(list);
+        setTotalUnreadCount(list.reduce((n, s) => n + (s.unreadCount || 0), 0));
         setIsLoading(false);
-      }, (error: any) => {
-        console.error('[ChatTab] ✗ Listener error:', error?.code || error?.message || error);
-        setIsLoading(false);
-      });
+        clearTimeout(loadingGuard);
+      };
+
+      const listen = (side: 'a' | 'b', field: 'user1Id' | 'user2Id') =>
+        onSnapshot(
+          query(sessionsRef, where(field, '==', uid)),
+          (snapshot) => {
+            docsBySide[side] = new Map(snapshot.docs.map((d) => [d.id, d.data()]));
+            rebuild();
+          },
+          (error: any) => {
+            console.error('[ChatTab] ✗ Listener error:', error?.code || error?.message || error);
+            setIsLoading(false);
+          }
+        );
+
+      unsubscribersRef.current = [listen('a', 'user1Id'), listen('b', 'user2Id')];
     } catch (error) {
       console.error('[ChatTab] ✗ Error loading sessions:', error);
       setIsLoading(false);
+      clearTimeout(loadingGuard);
     }
   };
 
   useFocusEffect(
     React.useCallback(() => {
       loadUserAndSessions();
+      return stopListening;
     }, [])
   );
 
@@ -263,7 +253,7 @@ export default function ChatTabScreen() {
             </Text>
             {session.unreadCount && session.unreadCount > 0 && (
               <View style={styles.unreadIndicator}>
-                <AlertCircle size={14} color="#EF4444" />
+                <AlertCircle size={14} color={tc("#EF4444")} />
                 <Text style={styles.unreadIndicatorText}>{session.unreadCount} unread</Text>
               </View>
             )}
@@ -280,13 +270,13 @@ export default function ChatTabScreen() {
           style={styles.callButton}
           onPress={() => startCall(session, 'audio')}
         >
-          <Phone size={18} color="#10B981" />
+          <Phone size={18} color={tc("#10B981")} />
         </TouchableOpacity>
         <TouchableOpacity 
           style={styles.videoCallButton}
           onPress={() => startCall(session, 'video')}
         >
-          <Camera size={18} color="#3B82F6" />
+          <Camera size={18} color={tc("#3B82F6")} />
         </TouchableOpacity>
       </View>
     </View>
@@ -294,7 +284,8 @@ export default function ChatTabScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <View style={styles.headerContent}>
           <Text style={styles.headerTitle}>Messages</Text>
           {totalUnreadCount > 0 && (
@@ -303,7 +294,7 @@ export default function ChatTabScreen() {
             </View>
           )}
         </View>
-      </View>
+      </GradientHeader>
 
       <View style={styles.tabsContainer}>
         <TouchableOpacity
@@ -327,20 +318,20 @@ export default function ChatTabScreen() {
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         {isLoading ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#2563EB" />
+            <ActivityIndicator size="large" color={tc("#2563EB")} />
             <Text style={styles.loadingText}>Loading chats...</Text>
           </View>
         ) : displaySessions.length === 0 ? (
           <View style={styles.emptyState}>
             {activeTab === 'active' ? (
               <>
-                <MessageCircle size={48} color="#D1D5DB" />
+                <MessageCircle size={48} color={tc("#D1D5DB")} />
                 <Text style={styles.emptyText}>No active chats</Text>
                 <Text style={styles.emptySubtext}>Start a conversation with an expert</Text>
               </>
             ) : (
               <>
-                <Clock size={48} color="#D1D5DB" />
+                <Clock size={48} color={tc("#D1D5DB")} />
                 <Text style={styles.emptyText}>No chat history</Text>
                 <Text style={styles.emptySubtext}>Your past chats will appear here</Text>
               </>
@@ -356,16 +347,16 @@ export default function ChatTabScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB'
+    backgroundColor: '#F8FAFC'
   },
   header: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 24,
     paddingVertical: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB'
   },
   headerContent: {
@@ -374,9 +365,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between'
   },
   headerTitle: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#1F2937'
+    // Same size as the other tab titles (Home greeting, Find Experts).
+    fontSize: 24,
+    fontFamily: 'Inter-Bold',
+    color: '#FFFFFF'
   },
   headerBadge: {
     backgroundColor: '#DC2626',
@@ -389,14 +381,14 @@ const styles = StyleSheet.create({
   },
   headerBadgeText: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     fontSize: 12
   },
   tabsContainer: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: 'transparent',
     paddingHorizontal: 16,
-    borderBottomWidth: 1,
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB'
   },
   tab: {
@@ -411,11 +403,11 @@ const styles = StyleSheet.create({
   },
   tabText: {
     fontSize: 14,
-    fontWeight: '500',
-    color: '#6B7280'
+    fontFamily: 'Inter-Medium',
+    color: '#64748B'
   },
   tabTextActive: {
-    color: '#2563EB'
+    color: '#1D4ED8'
   },
   content: {
     flex: 1,
@@ -431,6 +423,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 12,
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280'
   },
   emptyState: {
@@ -442,12 +435,13 @@ const styles = StyleSheet.create({
   emptyText: {
     marginTop: 16,
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#6B7280'
   },
   emptySubtext: {
     marginTop: 8,
     fontSize: 14,
+    fontFamily: 'Inter-Regular',
     color: '#9CA3AF'
   },
   sessionCard: {
@@ -492,7 +486,7 @@ const styles = StyleSheet.create({
   },
   unreadBadgeText: {
     color: '#FFFFFF',
-    fontWeight: '700',
+    fontFamily: 'Inter-Bold',
     fontSize: 11
   },
   sessionInfo: {
@@ -506,20 +500,20 @@ const styles = StyleSheet.create({
   },
   userName: {
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#1F2937',
     flex: 1
   },
   userNameUnread: {
     color: '#991B1B',
-    fontWeight: '700'
+    fontFamily: 'Inter-Bold'
   },
   countContainer: {
     marginLeft: 8
   },
   messageCount: {
     fontSize: 12,
-    fontWeight: '500',
+    fontFamily: 'Inter-Medium',
     color: '#2563EB',
     backgroundColor: '#DBEAFE',
     paddingHorizontal: 8,
@@ -528,12 +522,13 @@ const styles = StyleSheet.create({
   },
   lastMessage: {
     fontSize: 13,
+    fontFamily: 'Inter-Regular',
     color: '#6B7280',
     marginBottom: 4
   },
   lastMessageUnread: {
     color: '#1F2937',
-    fontWeight: '500'
+    fontFamily: 'Inter-Medium'
   },
   chatStatusRow: {
     flexDirection: 'row',
@@ -543,7 +538,7 @@ const styles = StyleSheet.create({
   chatStatus: {
     fontSize: 11,
     color: '#059669',
-    fontWeight: '500'
+    fontFamily: 'Inter-Medium'
   },
   unreadIndicator: {
     flexDirection: 'row',
@@ -556,7 +551,7 @@ const styles = StyleSheet.create({
   },
   unreadIndicatorText: {
     fontSize: 11,
-    fontWeight: '600',
+    fontFamily: 'Inter-SemiBold',
     color: '#DC2626'
   },
   timeInfo: {
@@ -565,6 +560,7 @@ const styles = StyleSheet.create({
   },
   timeText: {
     fontSize: 12,
+    fontFamily: 'Inter-Regular',
     color: '#9CA3AF'
   },
   sessionTouchable: {

@@ -1,12 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Image, Alert, ActivityIndicator, Modal } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
-import { User, Settings, Wallet, Star, MessageCircle, Phone, TrendingUp, Bell, CircleHelp as HelpCircle, LogOut, CreditCard as Edit, Award, Clock, DollarSign, Zap, CreditCard, Gift } from 'lucide-react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { User, Settings, Wallet, Star, MessageCircle, Phone, TrendingUp, Bell, CircleHelp as HelpCircle, LogOut, CreditCard as Edit, Award, Clock, DollarSign, Zap, CreditCard, Gift, Repeat, ChevronRight, Briefcase } from 'lucide-react-native';
+import { addClientRole, isDualRole, Mode, modeLabel, rolesOf, switchMode, viewModeOf } from '../../utils/userMode';
 import { db, auth } from '../../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { useAuth } from '../../components/AuthWrapper';
 import { api } from '../../utils/api';
+import GradientHeader from '../../components/GradientHeader';
+import PageBackground from '../../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 
 interface UserProfile {
   name: string;
@@ -15,13 +19,16 @@ interface UserProfile {
   expertise: string;
   chatRate: string;
   callRate: string;
-  userType: 'mentor' | 'client';
+  userType: 'expert' | 'client';
+  roles?: string[];
+  activeMode?: string;
   avatarUrl?: string;
   totalSessions?: number;
   averageRating?: number;
 }
 
 export default function ProfileScreen() {
+  useThemeRefresh();
   const { signOut } = useAuth();
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -43,6 +50,42 @@ export default function ProfileScreen() {
       // Cleanup if needed
     };
   }, []);
+
+  // Reload when the tab regains focus, e.g. after adding a role or switching mode elsewhere.
+  const focusCount = React.useRef(0);
+  useFocusEffect(
+    React.useCallback(() => {
+      if (focusCount.current++ > 0) loadUserProfile();
+    }, [])
+  );
+
+  const [switching, setSwitching] = useState(false);
+
+  /** Switch side (dual users) or add the missing role (single-role users). */
+  const handleRoleAction = async () => {
+    if (!userProfile || switching) return;
+    const roles = rolesOf(userProfile);
+    const mode = viewModeOf(userProfile);
+    if (roles.length === 1 && roles[0] === 'client') {
+      // Becoming an expert needs expertise and prices first.
+      router.push({
+        pathname: '/(auth)/profile-setup',
+        params: { userType: 'expert', roles: 'expert', activeMode: 'expert', upgrade: '1' },
+      });
+      return;
+    }
+    setSwitching(true);
+    try {
+      if (roles.length === 1) await addClientRole(roles);
+      else await switchMode(mode === 'expert' ? 'client' : 'expert');
+      router.navigate('/(tabs)');
+    } catch (e) {
+      console.error('[Profile] role switch failed:', e);
+      Alert.alert('Could not switch', 'Please check your connection and try again.');
+    } finally {
+      setSwitching(false);
+    }
+  };
 
   const loadRealTimeStats = async () => {
     try {
@@ -117,6 +160,8 @@ export default function ProfileScreen() {
             chatRate: String(data.chatRate || '0'),
             callRate: String(data.callRate || '0'),
             userType: data.userType || 'client',
+            roles: data.roles,
+            activeMode: data.activeMode,
             totalSessions: data.totalSessions || 0,
             averageRating: data.averageRating || 0,
           };
@@ -172,7 +217,7 @@ export default function ProfileScreen() {
     subtitle, 
     onPress, 
     showArrow = true,
-    color = '#374151'
+    color = tc('#374151')
   }: { 
     icon: React.ReactNode; 
     title: string; 
@@ -196,6 +241,7 @@ export default function ProfileScreen() {
   if (!userProfile) {
     return (
       <SafeAreaView style={styles.container}>
+        <PageBackground />
         <View style={styles.loadingContainer}>
           <Text style={styles.loadingText}>Loading profile...</Text>
         </View>
@@ -203,13 +249,13 @@ export default function ProfileScreen() {
     );
   }
 
+  const viewMode: Mode = viewModeOf(userProfile);
+
   return (
     <SafeAreaView style={styles.container}>
+      <PageBackground />
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        <LinearGradient
-          colors={['#2563EB', '#1D4ED8']}
-          style={styles.profileHeader}
-        >
+        <GradientHeader style={styles.profileHeader}>
           <View style={styles.profileInfo}>
             {userProfile.avatarUrl ? (
               <Image
@@ -218,16 +264,16 @@ export default function ProfileScreen() {
               />
             ) : (
               <View style={styles.profileImagePlaceholder}>
-                <User size={40} color="#FFFFFF" />
+                <User size={40} color={tc("#FFFFFF")} />
               </View>
             )}
             <Text style={styles.profileName}>{userProfile.name}</Text>
             <Text style={styles.profileBio}>{userProfile.bio}</Text>
             
-            {userProfile.userType === 'mentor' && (
+            {viewMode === 'expert' && (
               <View style={styles.mentorBadge}>
-                <Award size={16} color="#FFFFFF" />
-                <Text style={styles.mentorBadgeText}>Mentor</Text>
+                <Award size={16} color={tc("#FFFFFF")} />
+                <Text style={styles.mentorBadgeText}>Expert</Text>
               </View>
             )}
           </View>
@@ -236,24 +282,24 @@ export default function ProfileScreen() {
             style={styles.editButton}
             onPress={() => router.push('/profile-edit')}
           >
-            <Edit size={20} color="#FFFFFF" />
+            <Edit size={20} color={tc("#FFFFFF")} />
           </TouchableOpacity>
-        </LinearGradient>
+        </GradientHeader>
 
-        {userProfile.userType === 'mentor' ? (
+        {viewMode === 'expert' ? (
           <View style={styles.statsContainer}>
             <View style={styles.statCard}>
-              <DollarSign size={20} color="#059669" />
+              <DollarSign size={20} color={tc("#059669")} />
               <Text style={styles.statValue}>₹{stats.totalEarnings.toLocaleString()}</Text>
               <Text style={styles.statLabel}>Total Earnings</Text>
             </View>
             <View style={styles.statCard}>
-              <MessageCircle size={20} color="#2563EB" />
+              <MessageCircle size={20} color={tc("#2563EB")} />
               <Text style={styles.statValue}>{stats.totalSessions}</Text>
               <Text style={styles.statLabel}>Sessions</Text>
             </View>
             <View style={styles.statCard}>
-              <Star size={20} color="#F59E0B" />
+              <Star size={20} color={tc("#F59E0B")} />
               <Text style={styles.statValue}>{stats.rating}</Text>
               <Text style={styles.statLabel}>Rating</Text>
             </View>
@@ -261,89 +307,117 @@ export default function ProfileScreen() {
         ) : (
           <View style={styles.statsContainer}>
             <View style={styles.statCard}>
-              <Wallet size={20} color="#059669" />
+              <Wallet size={20} color={tc("#059669")} />
               <Text style={styles.statValue}>₹{stats.walletBalance}</Text>
               <Text style={styles.statLabel}>Wallet Balance</Text>
             </View>
             <View style={styles.statCard}>
-              <Clock size={20} color="#2563EB" />
+              <Clock size={20} color={tc("#2563EB")} />
               <Text style={styles.statValue}>{stats.totalSessions}</Text>
               <Text style={styles.statLabel}>Sessions</Text>
             </View>
             <View style={styles.statCard}>
-              <Star size={20} color="#F59E0B" />
+              <Star size={20} color={tc("#F59E0B")} />
               <Text style={styles.statValue}>4.8</Text>
               <Text style={styles.statLabel}>Given Rating</Text>
             </View>
           </View>
         )}
 
+        {(() => {
+          const roles = rolesOf(userProfile);
+          const dual = isDualRole(userProfile);
+          const other: Mode = viewMode === 'expert' ? 'client' : 'expert';
+          const title = dual
+            ? `Switch to ${modeLabel(other)}`
+            : roles[0] === 'client'
+              ? 'Become an expert'
+              : 'Need advice too?';
+          const subtitle = dual
+            ? `You're in ${modeLabel(viewMode)}. ${other === 'expert' ? 'Manage your clients and earnings.' : 'Find and book other experts.'}`
+            : roles[0] === 'client'
+              ? 'Share your skills, set your own chat & call prices, and earn.'
+              : 'Book other experts with the same account. Switch anytime.';
+          return (
+            <TouchableOpacity style={styles.roleCard} onPress={handleRoleAction} activeOpacity={0.85} disabled={switching}>
+              <View style={styles.roleIcon}>
+                {dual ? <Repeat size={22} color={tc("#FFFFFF")} /> : roles[0] === 'client' ? <Briefcase size={22} color={tc("#FFFFFF")} /> : <User size={22} color={tc("#FFFFFF")} />}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.roleTitle}>{title}</Text>
+                <Text style={styles.roleSubtitle}>{subtitle}</Text>
+              </View>
+              {switching ? <ActivityIndicator color={tc("#2563EB")} /> : <ChevronRight size={20} color={tc("#2563EB")} />}
+            </TouchableOpacity>
+          );
+        })()}
+
         <MenuSection title="Account">
           <MenuItem
-            icon={<Wallet size={20} color="#059669" />}
+            icon={<Wallet size={20} color={tc("#059669")} />}
             title="My Wallet"
             subtitle={`₹${stats.walletBalance} available`}
             onPress={() => router.push('/wallet')}
           />
           <MenuItem
-            icon={<Gift size={20} color="#F59E0B" />}
+            icon={<Gift size={20} color={tc("#F59E0B")} />}
             title="My Offers"
             subtitle="View and redeem special offers"
             onPress={() => router.push('/offers')}
           />
           <MenuItem
-            icon={<CreditCard size={20} color="#7C3AED" />}
+            icon={<CreditCard size={20} color={tc("#7C3AED")} />}
             title="Payment Methods"
             subtitle="Manage cards, UPI, bank accounts"
             onPress={() => router.push('/payment-methods')}
           />
-          {userProfile.userType === 'mentor' && (
+          {viewMode === 'expert' && (
             <>
               <MenuItem
-                icon={<TrendingUp size={20} color="#2563EB" />}
+                icon={<TrendingUp size={20} color={tc("#2563EB")} />}
                 title="Mentor Dashboard"
                 subtitle="Manage sessions and availability"
-                onPress={() => router.push('/mentor-dashboard')}
+                onPress={() => router.push('/analytics')}
               />
               <MenuItem
-                icon={<Zap size={20} color="#F59E0B" />}
+                icon={<Zap size={20} color={tc("#F59E0B")} />}
                 title="Availability Settings"
                 subtitle="Toggle online status and services"
-                onPress={() => router.push('/availability-toggle')}
+                onPress={() => router.push('/expert-pricing')}
               />
             </>
           )}
-          {userProfile.userType === 'client' && (
+          {viewMode === 'client' && (
             <MenuItem
-              icon={<User size={20} color="#2563EB" />}
+              icon={<User size={20} color={tc("#2563EB")} />}
               title="Client Dashboard"
               subtitle="Quick access to all features"
-              onPress={() => router.push('/client-dashboard')}
+              onPress={() => router.push('/quick-actions')}
             />
           )}
           <MenuItem
-            icon={<MessageCircle size={20} color="#6B7280" />}
+            icon={<MessageCircle size={20} color={tc("#6B7280")} />}
             title="My Sessions"
             subtitle={`${stats.totalSessions} completed`}
             onPress={() => router.push('/my-sessions')}
           />
           <MenuItem
-            icon={<Star size={20} color="#F59E0B" />}
+            icon={<Star size={20} color={tc("#F59E0B")} />}
             title="Reviews & Ratings"
-            subtitle={userProfile.userType === 'mentor' ? `${stats.reviews} reviews` : 'Your reviews'}
+            subtitle={viewMode === 'expert' ? `${stats.reviews} reviews` : 'Your reviews'}
             onPress={() => router.push('/reviews')}
           />
         </MenuSection>
 
         <MenuSection title="Preferences">
           <MenuItem
-            icon={<Bell size={20} color="#6B7280" />}
+            icon={<Bell size={20} color={tc("#6B7280")} />}
             title="Notifications"
             subtitle="Push notifications, alerts"
             onPress={() => router.push('/notifications')}
           />
           <MenuItem
-            icon={<Settings size={20} color="#6B7280" />}
+            icon={<Settings size={20} color={tc("#6B7280")} />}
             title="Settings"
             subtitle="Privacy, security, preferences"
             onPress={() => router.push('/settings')}
@@ -352,13 +426,13 @@ export default function ProfileScreen() {
 
         <MenuSection title="Support">
           <MenuItem
-            icon={<Zap size={20} color="#F59E0B" />}
+            icon={<Zap size={20} color={tc("#F59E0B")} />}
             title="Quick Actions"
             subtitle="Fast access to common tasks"
             onPress={() => router.push('/quick-actions')}
           />
           <MenuItem
-            icon={<HelpCircle size={20} color="#6B7280" />}
+            icon={<HelpCircle size={20} color={tc("#6B7280")} />}
             title="Help & Support"
             subtitle="FAQs, contact support"
             onPress={() => router.push('/help-support')}
@@ -368,16 +442,16 @@ export default function ProfileScreen() {
         <View style={styles.logoutSection}>
           {isLoggingOut ? (
             <View style={styles.logoutLoading}>
-              <ActivityIndicator size="small" color="#EF4444" />
+              <ActivityIndicator size="small" color={tc("#EF4444")} />
               <Text style={styles.logoutLoadingText}>Logging out...</Text>
             </View>
           ) : (
             <MenuItem
-              icon={<LogOut size={20} color="#EF4444" />}
+              icon={<LogOut size={20} color={tc("#EF4444")} />}
               title="Logout"
               onPress={handleLogout}
               showArrow={false}
-              color="#EF4444"
+              color={tc("#EF4444")}
             />
           )}
         </View>
@@ -417,10 +491,10 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   loadingContainer: {
     flex: 1,
@@ -502,6 +576,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  roleCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginHorizontal: 24,
+    marginBottom: 16,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    shadowColor: '#1E3A8A',
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  roleIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#2563EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleTitle: { fontSize: 16, fontFamily: 'Inter-SemiBold', color: '#1F2937' },
+  roleSubtitle: { fontSize: 13, fontFamily: 'Inter-Regular', color: '#6B7280', marginTop: 2, lineHeight: 18 },
   statsContainer: {
     flexDirection: 'row',
     paddingHorizontal: 24,

@@ -4,6 +4,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Star, User } from 'lucide-react-native';
 import { auth } from '../config/firebase';
 import { api } from '../utils/api';
+import GradientHeader from '../components/GradientHeader';
+import PageBackground from '../components/PageBackground';
+import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface Review {
   id: string;
@@ -15,6 +18,7 @@ interface Review {
 }
 
 export default function ReviewsScreen() {
+  useThemeRefresh();
   const { expertId } = useLocalSearchParams();
   const [reviews, setReviews] = useState<Review[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -88,7 +92,7 @@ export default function ReviewsScreen() {
             <Image source={{ uri: review.clientAvatar }} style={styles.reviewerAvatar} />
           ) : (
             <View style={styles.reviewerAvatarPlaceholder}>
-              <User size={20} color="#9CA3AF" />
+              <User size={20} color={tc("#9CA3AF")} />
             </View>
           )}
           <View style={styles.reviewerDetails}>
@@ -103,7 +107,7 @@ export default function ReviewsScreen() {
           </View>
         </View>
         <View style={styles.ratingContainer}>
-          <Star size={16} color="#F59E0B" fill="#F59E0B" />
+          <Star size={16} color={tc("#F59E0B")} fill={tc("#F59E0B")} />
           <Text style={styles.ratingText}>{review.rating}</Text>
         </View>
       </View>
@@ -115,16 +119,17 @@ export default function ReviewsScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+      <PageBackground />
+      <GradientHeader style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.back()}
         >
-          <ArrowLeft size={24} color="#1F2937" />
+          <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Reviews & Ratings</Text>
         <View style={{ width: 40 }} />
-      </View>
+      </GradientHeader>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.summaryCard}>
@@ -135,8 +140,8 @@ export default function ReviewsScreen() {
                 <Star
                   key={star}
                   size={20}
-                  color="#F59E0B"
-                  fill={star <= averageRating ? '#F59E0B' : 'transparent'}
+                  color={tc("#F59E0B")}
+                  fill={star <= averageRating ? tc('#F59E0B') : 'transparent'}
                 />
               ))}
             </View>
@@ -156,7 +161,7 @@ export default function ReviewsScreen() {
             ))
           ) : (
             <View style={styles.emptyContainer}>
-              <Star size={64} color="#D1D5DB" />
+              <Star size={64} color={tc("#D1D5DB")} />
               <Text style={styles.emptyTitle}>No reviews yet</Text>
               <Text style={styles.emptyText}>
                 Reviews from your clients will appear here
@@ -169,10 +174,10 @@ export default function ReviewsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   header: {
     flexDirection: 'row',
@@ -180,8 +185,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 24,
     paddingVertical: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
     borderBottomColor: '#E5E7EB',
   },
   backButton: {
@@ -193,7 +198,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontFamily: 'Inter-SemiBold',
-    color: '#1F2937',
+    color: '#FFFFFF',
   },
   content: {
     flex: 1,

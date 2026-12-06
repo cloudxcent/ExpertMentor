@@ -1,16 +1,36 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, SafeAreaView, Image } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Bell, Star, Clock, Phone, MessageCircle, TrendingUp, Search, Zap, DollarSign, Award, Users, Shield, Lock, Eye, Newspaper, Gift } from 'lucide-react-native';
 import { db, auth } from '../../config/firebase';
 import { collection, query, where, getDocs, onSnapshot, doc, getDoc } from 'firebase/firestore';
+import HomeSearchBar from '../../components/home/HomeSearchBar';
+import { EXPERT_CATEGORIES, matchesKeywords } from '../../utils/expertCategories';
+import OfferPopup from '../../components/home/OfferPopup';
+import {
+  audienceFor,
+  getUnseenOfferCount,
+  markOfferPopupShown,
+  PROMO_OFFERS,
+  PromoOffer,
+  shouldShowOfferPopup,
+} from '../../utils/offers';
+import GradientHeader from '../../components/GradientHeader';
+import PageBackground from '../../components/PageBackground';
+import ModeSwitch from '../../components/ModeSwitch';
+import CompleteProfileBanner from '../../components/home/CompleteProfileBanner';
+import { isDualRole, Mode, viewModeOf } from '../../utils/userMode';
+import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 
 interface UserProfile {
   id: string;
   name: string;
   email: string;
   userType: 'expert' | 'client';
+  roles?: string[];
+  activeMode?: string;
+  profileComplete?: boolean;
   bio?: string;
   experience?: string;
   expertise?: string;
@@ -31,12 +51,116 @@ interface Expert {
   callRate: number;
   image: string;
   reviews: number;
+  /** Lower-cased profile text (expertise, bio, industry…) that home search matches against. */
+  keywords: string;
 }
 
 export default function HomeScreen() {
+  useThemeRefresh();
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [experts, setExperts] = useState<Expert[]>([]);
+  const [popupOffer, setPopupOffer] = useState<PromoOffer | null>(null);
+  const [unseenOffers, setUnseenOffers] = useState(0);
+  const [searchText, setSearchText] = useState('');
+  const [category, setCategory] = useState<string | null>(null);
+
+  // Home search filters the Featured Experts list in place.
+  const needle = searchText.trim().toLowerCase();
+  const categoryKeywords = EXPERT_CATEGORIES.find((c) => c.label === category)?.keywords ?? [];
+  const isSearching = !!needle || !!category;
+  const visibleExperts = experts.filter(
+    (e) =>
+      (!needle || e.keywords.includes(needle)) &&
+      (!categoryKeywords.length || matchesKeywords(e.keywords, categoryKeywords))
+  );
+  const clearSearch = () => {
+    setSearchText('');
+    setCategory(null);
+  };
+  const resultsTitle = [category, needle && `“${searchText.trim()}”`].filter(Boolean).join(' · ');
+  const renderExpertsSection = () => (
+    <View style={[styles.section, isSearching && styles.resultsSection]}>
+      <View style={styles.sectionHeader}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.sectionTitle}>{isSearching ? 'Search results' : 'Featured Experts'}</Text>
+          {isSearching && (
+            <Text style={styles.resultsMeta} numberOfLines={1}>
+              {visibleExperts.length} {visibleExperts.length === 1 ? 'expert' : 'experts'} · {resultsTitle}
+            </Text>
+          )}
+        </View>
+        {isSearching ? (
+          <TouchableOpacity onPress={clearSearch}>
+            <Text style={styles.seeAllText}>Clear</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity onPress={() => router.push('/(tabs)/search')}>
+            <Text style={styles.seeAllText}>See all</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <View style={styles.expertsContainer}>
+        {visibleExperts.length > 0 ? (
+          visibleExperts.map((expert) => <ExpertCard key={expert.id} expert={expert} />)
+        ) : isSearching ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyText}>No experts match your search</Text>
+            <Text style={styles.emptySubtext}>Try another word or expert type.</Text>
+          </View>
+        ) : (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyText}>No experts available yet</Text>
+            <Text style={styles.emptySubtext}>Check back soon!</Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+
+  const searchBar = (
+    <HomeSearchBar value={searchText} onChangeText={setSearchText} category={category} onCategoryChange={setCategory} />
+  );
+
+  // People with both roles pick which side of the app they're using.
+  const viewMode: Mode = viewModeOf(userProfile);
+  // "Unknown" is the placeholder name for phone/email sign-ins that haven't completed their profile.
+  const firstName = userProfile?.name && userProfile.name !== 'Unknown' ? userProfile.name.split(' ')[0] : '';
+  const greeting = firstName ? `Hello, ${firstName}` : 'Hello there 👋';
+  const needsProfile = !!userProfile && (!userProfile.profileComplete || !firstName);
+  const dualRole = isDualRole(userProfile);
+  const audience = audienceFor(viewMode);
+
+  // Once the profile is known, show today's offer (at most once a day).
+  useEffect(() => {
+    if (!userProfile) return;
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      if (cancelled || !(await shouldShowOfferPopup())) return;
+      await markOfferPopupShown();
+      if (!cancelled) setPopupOffer(PROMO_OFFERS[audience][0]);
+    }, 1200);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [userProfile?.id, audience]);
+
+  // Bell badge: offers not yet seen in Notifications. Refreshed whenever Home regains focus.
+  useFocusEffect(
+    useCallback(() => {
+      getUnseenOfferCount(audience).then(setUnseenOffers);
+    }, [audience])
+  );
+
+  // Pick up a mode switch made on another screen (e.g. Profile).
+  const focusCount = React.useRef(0);
+  useFocusEffect(
+    useCallback(() => {
+      if (focusCount.current++ > 0) loadUserProfile();
+    }, [])
+  );
 
   useEffect(() => {
     loadUserProfile();
@@ -76,6 +200,9 @@ export default function HomeScreen() {
             name: profileData.name || currentUser.displayName || '',
             email: currentUser.email || '',
             userType: profileData.userType || 'client',
+            roles: profileData.roles,
+            activeMode: profileData.activeMode,
+            profileComplete: profileData.profileComplete === true,
             bio: profileData.bio,
             experience: profileData.experience,
             expertise: profileData.expertise,
@@ -123,6 +250,9 @@ export default function HomeScreen() {
       querySnapshot.forEach((doc) => {
         const profile = doc.data();
         
+        // Accounts scheduled for deletion are hidden from listings.
+        if (profile.deletionStatus === 'pending') return;
+
         // Skip current user
         if (profile.id === currentUserId) {
           console.log('[Home] Skipping current user:', profile.name);
@@ -141,7 +271,12 @@ export default function HomeScreen() {
           chatRate: profile.chatRate || 0,
           callRate: profile.callRate || 0,
           image: profile.avatarUrl || 'https://images.pexels.com/photos/3778603/pexels-photo-3778603.jpeg?auto=compress&cs=tinysrgb&w=400',
-          reviews: profile.totalSessions || 0
+          reviews: profile.totalSessions || 0,
+          keywords: [profile.name, profile.expertise, profile.bio, profile.industry, profile.category, profile.skills]
+            .flat()
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase(),
         });
       });
 
@@ -176,11 +311,11 @@ export default function HomeScreen() {
           <Text style={styles.expertExpertise}>{expert.expertise}</Text>
           <View style={styles.expertStats}>
             <View style={styles.statItem}>
-              <Star size={14} color="#F59E0B" />
+              <Star size={14} color={tc("#F59E0B")} />
               <Text style={styles.statText}>{expert.rating}</Text>
             </View>
             <View style={styles.statItem}>
-              <Clock size={14} color="#6B7280" />
+              <Clock size={14} color={tc("#6B7280")} />
               <Text style={styles.statText}>{expert.experience} yrs</Text>
             </View>
             <View style={styles.statItem}>
@@ -203,14 +338,14 @@ export default function HomeScreen() {
             }
           })}
         >
-          <MessageCircle size={16} color="#2563EB" />
+          <MessageCircle size={16} color={tc("#2563EB")} />
           <Text style={styles.chatButtonText}>₹{expert.chatRate}/min</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.callButton}
           onPress={() => router.push(`/expert-detail/${expert.id}`)}
         >
-          <Phone size={16} color="#059669" />
+          <Phone size={16} color={tc("#059669")} />
           <Text style={styles.callButtonText}>₹{expert.callRate}/min</Text>
         </TouchableOpacity>
       </View>
@@ -220,6 +355,7 @@ export default function HomeScreen() {
   if (isLoading || !userProfile) {
     return (
       <SafeAreaView style={styles.container}>
+        <PageBackground />
         <View style={styles.loadingContainer}>
           <Text style={styles.loadingText}>Loading...</Text>
         </View>
@@ -227,41 +363,51 @@ export default function HomeScreen() {
     );
   }
 
-  if (userProfile.userType === 'expert') {
+  if (viewMode === 'expert') {
     return (
       <SafeAreaView style={styles.container}>
-        <LinearGradient
-          colors={['#2563EB', '#1D4ED8']}
-          style={styles.headerGradient}
-        >
+        <PageBackground />
+        <GradientHeader style={styles.headerGradient}>
           <View style={styles.header}>
             <View>
-              <Text style={styles.greeting}>Hello, {userProfile.name.split(' ')[0]}</Text>
+              <Text style={styles.greeting}>{greeting}</Text>
               <Text style={styles.headerSubtitle}>Manage your sessions and earnings</Text>
+              {dualRole && <ModeSwitch mode={viewMode} onSwitched={loadUserProfile} />}
             </View>
             <TouchableOpacity
               style={styles.notificationButton}
               onPress={() => router.push('/notifications')}
             >
-              <Bell size={24} color="#FFFFFF" />
+              <Bell size={24} color={tc("#FFFFFF")} />
+              {unseenOffers > 0 && (
+                <View style={styles.bellBadge}>
+                  <Text style={styles.bellBadgeText}>{unseenOffers}</Text>
+                </View>
+              )}
             </TouchableOpacity>
           </View>
-        </LinearGradient>
+          <View style={styles.searchWrap}>
+            {searchBar}
+          </View>
+        </GradientHeader>
+        <OfferPopup offer={popupOffer} onClose={() => setPopupOffer(null)} />
 
-        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView style={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {needsProfile && !isSearching && <CompleteProfileBanner profile={userProfile} />}
+          {isSearching && renderExpertsSection()}
           <View style={styles.statsContainer}>
             <View style={styles.statCard}>
-              <DollarSign size={24} color="#059669" />
+              <DollarSign size={24} color={tc("#059669")} />
               <Text style={styles.statNumber}>₹{((userProfile.totalSessions || 0) * 500).toLocaleString()}</Text>
               <Text style={styles.statLabel}>Total Earnings</Text>
             </View>
             <View style={styles.statCard}>
-              <Users size={24} color="#2563EB" />
+              <Users size={24} color={tc("#2563EB")} />
               <Text style={styles.statNumber}>{userProfile.totalSessions || 0}</Text>
               <Text style={styles.statLabel}>Sessions</Text>
             </View>
             <View style={styles.statCard}>
-              <Star size={24} color="#F59E0B" />
+              <Star size={24} color={tc("#F59E0B")} />
               <Text style={styles.statNumber}>{userProfile.averageRating || 0}</Text>
               <Text style={styles.statLabel}>Rating</Text>
             </View>
@@ -273,15 +419,15 @@ export default function HomeScreen() {
             </View>
             <View style={styles.servicesCard}>
               <View style={styles.serviceRow}>
-                <MessageCircle size={20} color="#2563EB" />
+                <MessageCircle size={20} color={tc("#2563EB")} />
                 <Text style={styles.serviceText}>Chat Rate: ₹{userProfile.chatRate || 0}/min</Text>
               </View>
               <View style={styles.serviceRow}>
-                <Phone size={20} color="#059669" />
+                <Phone size={20} color={tc("#059669")} />
                 <Text style={styles.serviceText}>Call Rate: ₹{userProfile.callRate || 0}/min</Text>
               </View>
               <View style={styles.serviceRow}>
-                <Award size={20} color="#F59E0B" />
+                <Award size={20} color={tc("#F59E0B")} />
                 <Text style={styles.serviceText}>Expertise: {userProfile.expertise || 'Not set'}</Text>
               </View>
             </View>
@@ -292,14 +438,14 @@ export default function HomeScreen() {
               style={styles.actionButton}
               onPress={() => router.push('/(tabs)/chat')}
             >
-              <MessageCircle size={20} color="#2563EB" />
+              <MessageCircle size={20} color={tc("#2563EB")} />
               <Text style={styles.actionButtonText}>View Chats</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.actionButton}
               onPress={() => router.push('/my-sessions')}
             >
-              <Clock size={20} color="#059669" />
+              <Clock size={20} color={tc("#059669")} />
               <Text style={styles.actionButtonText}>My Sessions</Text>
             </TouchableOpacity>
           </View>
@@ -309,14 +455,14 @@ export default function HomeScreen() {
               style={styles.actionButton}
               onPress={() => router.push('/wallet')}
             >
-              <DollarSign size={20} color="#F59E0B" />
+              <DollarSign size={20} color={tc("#F59E0B")} />
               <Text style={styles.actionButtonText}>Wallet</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.actionButton}
               onPress={() => router.push('/analytics')}
             >
-              <TrendingUp size={20} color="#7C3AED" />
+              <TrendingUp size={20} color={tc("#7C3AED")} />
               <Text style={styles.actionButtonText}>Analytics</Text>
             </TouchableOpacity>
           </View>
@@ -324,19 +470,19 @@ export default function HomeScreen() {
           <View style={styles.trustSection}>
             <View style={styles.trustItem}>
               <View style={styles.trustIconContainer}>
-                <Shield size={24} color="#10B981" />
+                <Shield size={24} color={tc("#10B981")} />
               </View>
               <Text style={styles.trustText}>Verified{'\n'}Expert</Text>
             </View>
             <View style={styles.trustItem}>
               <View style={styles.trustIconContainer}>
-                <Lock size={24} color="#2563EB" />
+                <Lock size={24} color={tc("#2563EB")} />
               </View>
               <Text style={styles.trustText}>Secure{'\n'}Payments</Text>
             </View>
             <View style={styles.trustItem}>
               <View style={styles.trustIconContainer}>
-                <Eye size={24} color="#8B5CF6" />
+                <Eye size={24} color={tc("#8B5CF6")} />
               </View>
               <Text style={styles.trustText}>Private &{'\n'}Confidential</Text>
             </View>
@@ -345,7 +491,7 @@ export default function HomeScreen() {
           <View style={styles.newsSection}>
           <View style={styles.sectionHeader}>
             <View style={styles.newsHeader}>
-              <Newspaper size={20} color="#1F2937" />
+              <Newspaper size={20} color={tc("#1F2937")} />
               <Text style={styles.sectionTitle}>ExpertMentor in News</Text>
             </View>
           </View>            <View style={styles.newsContainer}>
@@ -388,81 +534,73 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient
-        colors={['#2563EB', '#1D4ED8']}
-        style={styles.headerGradient}
-      >
+      <PageBackground />
+      <GradientHeader style={styles.headerGradient}>
         <View style={styles.header}>
           <View>
-            <Text style={styles.greeting}>Hello, {userProfile.name.split(' ')[0]}</Text>
+            <Text style={styles.greeting}>{greeting}</Text>
             <Text style={styles.headerSubtitle}>Find expert guidance today</Text>
+            {dualRole && <ModeSwitch mode={viewMode} onSwitched={loadUserProfile} />}
           </View>
           <TouchableOpacity
             style={styles.notificationButton}
             onPress={() => router.push('/notifications')}
           >
-            <Bell size={24} color="#FFFFFF" />
+            <Bell size={24} color={tc("#FFFFFF")} />
+            {unseenOffers > 0 && (
+              <View style={styles.bellBadge}>
+                <Text style={styles.bellBadgeText}>{unseenOffers}</Text>
+              </View>
+            )}
           </TouchableOpacity>
         </View>
-      </LinearGradient>
+        <View style={styles.searchWrap}>
+          {searchBar}
+        </View>
+      </GradientHeader>
+      <OfferPopup offer={popupOffer} onClose={() => setPopupOffer(null)} />
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {needsProfile && !isSearching && <CompleteProfileBanner profile={userProfile} />}
+        {isSearching && renderExpertsSection()}
+        {!isSearching && (
         <View style={styles.statsContainer}>
           <View style={styles.statCard}>
-            <TrendingUp size={24} color="#059669" />
+            <TrendingUp size={24} color={tc("#059669")} />
             <Text style={styles.statNumber}>1,200+</Text>
             <Text style={styles.statLabel}>Active Experts</Text>
           </View>
           <View style={styles.statCard}>
-            <MessageCircle size={24} color="#2563EB" />
+            <MessageCircle size={24} color={tc("#2563EB")} />
             <Text style={styles.statNumber}>50K+</Text>
             <Text style={styles.statLabel}>Sessions</Text>
           </View>
           <View style={styles.statCard}>
-            <Star size={24} color="#F59E0B" />
+            <Star size={24} color={tc("#F59E0B")} />
             <Text style={styles.statNumber}>4.8</Text>
             <Text style={styles.statLabel}>Avg Rating</Text>
           </View>
         </View>
+        )}
 
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Featured Experts</Text>
-            <TouchableOpacity onPress={() => router.push('/(tabs)/search')}>
-              <Text style={styles.seeAllText}>See all</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.expertsContainer}>
-            {experts.length > 0 ? (
-              experts.map((expert) => (
-                <ExpertCard key={expert.id} expert={expert} />
-              ))
-            ) : (
-              <View style={styles.emptyState}>
-                <Text style={styles.emptyText}>No experts available yet</Text>
-                <Text style={styles.emptySubtext}>Check back soon!</Text>
-              </View>
-            )}
-          </View>
-        </View>
+        {!isSearching && renderExpertsSection()}
 
         <View style={styles.trustSection}>
           <View style={styles.trustItem}>
             <View style={styles.trustIconContainer}>
-              <Shield size={24} color="#10B981" />
+              <Shield size={24} color={tc("#10B981")} />
             </View>
             <Text style={styles.trustText}>Verified{'\n'}Experts</Text>
           </View>
           <View style={styles.trustItem}>
             <View style={styles.trustIconContainer}>
-              <Lock size={24} color="#2563EB" />
+              <Lock size={24} color={tc("#2563EB")} />
             </View>
             <Text style={styles.trustText}>Secure{'\n'}Payments</Text>
           </View>
           <View style={styles.trustItem}>
             <View style={styles.trustIconContainer}>
-              <Eye size={24} color="#8B5CF6" />
+              <Eye size={24} color={tc("#8B5CF6")} />
             </View>
             <Text style={styles.trustText}>Private &{'\n'}Confidential</Text>
           </View>
@@ -471,7 +609,7 @@ export default function HomeScreen() {
         <View style={styles.newsSection}>
           <View style={styles.sectionHeader}>
             <View style={styles.newsHeader}>
-              <Newspaper size={20} color="#1F2937" />
+              <Newspaper size={20} color={tc("#1F2937")} />
               <Text style={styles.sectionTitle}>ExpertMentor in News</Text>
             </View>
           </View>
@@ -517,14 +655,14 @@ export default function HomeScreen() {
             style={styles.actionButton}
             onPress={() => router.push('/(tabs)/search')}
           >
-            <Search size={20} color="#2563EB" />
+            <Search size={20} color={tc("#2563EB")} />
             <Text style={styles.actionButtonText}>Find Expert</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.actionButton}
             onPress={() => router.push('/(tabs)/chat')}
           >
-            <MessageCircle size={20} color="#059669" />
+            <MessageCircle size={20} color={tc("#059669")} />
             <Text style={styles.actionButtonText}>My Chats</Text>
           </TouchableOpacity>
         </View>
@@ -533,10 +671,10 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: '#F8FAFC',
   },
   headerGradient: {
     paddingBottom: 24,
@@ -558,6 +696,28 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter-Regular',
     color: '#BFDBFE',
     marginTop: 4,
+  },
+  searchWrap: {
+    paddingHorizontal: 24,
+  },
+  bellBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: '#EF4444',
+    borderWidth: 2,
+    borderColor: '#1D4ED8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bellBadgeText: {
+    fontSize: 10,
+    fontFamily: 'Inter-Bold',
+    color: '#FFFFFF',
   },
   notificationButton: {
     width: 40,
@@ -630,6 +790,15 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: 'Inter-Regular',
     color: '#9CA3AF',
+  },
+  resultsSection: {
+    paddingTop: 28,
+  },
+  resultsMeta: {
+    fontSize: 13,
+    fontFamily: 'Inter-Medium',
+    color: '#64748B',
+    marginTop: 2,
   },
   sectionHeader: {
     flexDirection: 'row',
