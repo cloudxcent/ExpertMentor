@@ -1,791 +1,375 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, SafeAreaView, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Image, Alert } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Mail, ArrowRight, Loader, Phone } from 'lucide-react-native';
-import { auth, db } from '../../config/firebase';
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPhoneNumber, PhoneAuthProvider, signInWithCredential, RecaptchaVerifier } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { signInWithGoogle, handleGoogleAuthSuccess } from '../../utils/googleAuth';
+import { Ionicons } from '@expo/vector-icons';
+import { ChevronDown, Info, Mail, ShieldCheck } from 'lucide-react-native';
+import CountryPicker from '../../components/auth/CountryPicker';
+import { authColors, authFonts } from '../../components/auth/theme';
+import {
+  Country,
+  DEFAULT_COUNTRY,
+  isValidNationalNumber,
+  normalizeNationalNumber,
+  toE164,
+} from '../../utils/countries';
+import {
+  authErrorMessage,
+  completeSignIn,
+  isAppleSignInAvailable,
+  isCancellation,
+  isExpoGo,
+  RECAPTCHA_CONTAINER_ID,
+  sendOtp,
+  signInWithApple,
+  signInWithGoogle,
+} from '../../utils/authService';
 
-type AuthMethod = 'initial' | 'email' | 'phone' | 'otp';
+type Busy = null | 'otp' | 'google' | 'apple';
 
 export default function LoginScreen() {
-  const [authMethod, setAuthMethod] = useState<AuthMethod>('initial');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [otp, setOtp] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [country, setCountry] = useState<Country>(DEFAULT_COUNTRY);
+  const [digits, setDigits] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState('');
-  const [isSignUp, setIsSignUp] = useState(false);
-  const [verificationId, setVerificationId] = useState<string | null>(null);
-  const recaptchaVerifierRef = React.useRef<RecaptchaVerifier | null>(null);
+  const [appleAvailable, setAppleAvailable] = useState(false);
 
-  const handleEmailAuth = async () => {
-    if (!email || !password) {
-      setError('Please enter both email and password');
-      return;
-    }
+  useEffect(() => {
+    isAppleSignInAvailable().then(setAppleAvailable);
+  }, []);
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters');
-      return;
-    }
+  const phoneValid = isValidNationalNumber(country, digits);
+  const nativeUnavailable = Platform.OS !== 'web' && isExpoGo;
 
-    setIsLoading(true);
+  const handleGetOtp = async () => {
+    if (!phoneValid || busy) return;
+    setBusy('otp');
     setError('');
-
+    const phoneNumber = toE164(country, digits);
     try {
-      let user;
-      if (isSignUp) {
-        console.log('[Login] Creating user with Firebase...');
-        const result = await createUserWithEmailAndPassword(auth, email, password);
-        user = result.user;
-        console.log('[Login] User created:', user.uid);
-      } else {
-        console.log('[Login] Signing in user with Firebase...');
-        const result = await signInWithEmailAndPassword(auth, email, password);
-        user = result.user;
-        console.log('[Login] User signed in:', user.uid);
-      }
-
-      if (user) {
-        await handleSuccessfulAuth(user.uid, user.email || '');
-      }
-    } catch (err: any) {
-      let errorMessage = 'Authentication failed';
-
-      if (err.code === 'auth/email-already-in-use') {
-        errorMessage = 'Email already in use. Please sign in.';
-        setIsSignUp(false);
-      } else if (err.code === 'auth/invalid-email') {
-        errorMessage = 'Invalid email address';
-      } else if (err.code === 'auth/user-not-found') {
-        errorMessage = 'User not found. Please sign up.';
-      } else if (err.code === 'auth/wrong-password') {
-        errorMessage = 'Invalid email or password';
-      } else if (err.code === 'auth/weak-password') {
-        errorMessage = 'Password is too weak. Use at least 6 characters.';
-      } else if (err.message) {
-        errorMessage = err.message;
-      }
-
-      setError(errorMessage);
-      console.error('Auth error:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleGoogleLogin = async () => {
-    setIsGoogleLoading(true);
-    setError('');
-
-    try {
-      console.log('[Login] Starting Google Sign-In...');
-      const result = await signInWithGoogle();
-
-      if (result.success && result.user) {
-        console.log('[Login] Google auth successful, checking profile...');
-        const userId = result.user.uid;
-        
-        // Check if profile already exists in Firestore
-        const profileRef = doc(db, 'profiles', userId);
-        const profileSnap = await getDoc(profileRef);
-
-        if (profileSnap.exists()) {
-          const profile = profileSnap.data();
-          console.log('[Login] Existing profile found, profileComplete:', profile.profileComplete);
-          console.log('[Login] Profile data from Firestore:', profile);
-          
-          if (profile.profileComplete) {
-            // Profile is complete - go directly to tabs
-            console.log('[Login] Profile is complete, navigating to tabs');
-            router.replace('/(tabs)');
-          } else {
-            // Profile exists but not complete - go to user-type-selection
-            console.log('[Login] Profile incomplete, navigating to user-type-selection');
-            router.replace('/(auth)/user-type-selection');
-          }
-        } else {
-          // Profile doesn't exist, create initial one and go to user-type-selection
-          console.log('[Login] No profile found, creating initial profile...');
-          const authResult = await handleGoogleAuthSuccess(result.user, 'client');
-
-          if (authResult.success) {
-            console.log('[Login] Initial profile created, navigating to user-type-selection');
-            router.replace('/(auth)/user-type-selection');
-          } else {
-            setError(authResult.error || 'Failed to create user profile');
-            console.error('[Login] Profile creation failed:', authResult.error);
-          }
-        }
-      } else {
-        setError(result.error || 'Google Sign-In failed');
-        console.error('[Login] Google Sign-In failed:', result.error);
-      }
-    } catch (err: any) {
-      const errorMessage = err.message || 'Google Sign-In failed';
-      setError(errorMessage);
-      console.error('[Login] Google Sign-In error:', err);
-    } finally {
-      setIsGoogleLoading(false);
-    }
-  };
-
-  const handleSuccessfulAuth = async (userId: string, userEmail: string) => {
-    try {
-      console.log('[Login] Checking profile in Firestore...');
-      const profileRef = doc(db, 'profiles', userId);
-      const profileSnap = await getDoc(profileRef);
-
-      if (profileSnap.exists()) {
-        const profile = profileSnap.data();
-        console.log('[Login] Profile found, profileComplete:', profile.profileComplete);
-        console.log('[Login] Profile data from Firestore:', profile);
-        // Data will be retrieved via real-time listeners in appInitialization.ts
-        // No need to store in localStorage - Firestore handles everything
-        
-        if (profile.profileComplete) {
-          console.log('[Login] Profile is complete, navigating to tabs');
-          router.replace('/(tabs)');
-        } else {
-          console.log('[Login] Profile is incomplete, navigating to user-type-selection');
-          router.replace('/(auth)/user-type-selection');
-        }
-      } else {
-        console.log('[Login] Profile not found, creating initial profile and navigating to user-type-selection');
-        // Create initial profile document with profileComplete: false
-        await setDoc(profileRef, {
-          email: userEmail,
-          createdAt: new Date().toISOString(),
-          profileComplete: false,
-        });
-        router.replace('/(auth)/user-type-selection');
-      }
+      await sendOtp(phoneNumber);
+      router.push({ pathname: '/(auth)/verify-otp', params: { phone: phoneNumber } });
     } catch (err) {
-      console.error('[Login] Profile check error:', err);
-      router.replace('/(auth)/user-type-selection');
-    }
-  };
-
-  const handleSendOTP = async () => {
-    if (!phoneNumber.trim()) {
-      setError('Please enter a phone number');
-      return;
-    }
-
-    // Validate phone number format
-    const cleanPhone = phoneNumber.replace(/\D/g, '');
-    if (cleanPhone.length < 10) {
-      setError('Please enter a valid phone number (at least 10 digits)');
-      return;
-    }
-
-    setIsLoading(true);
-    setError('');
-
-    try {
-      console.log('[Login] Sending OTP to phone number:', phoneNumber);
-
-      // Format phone number with country code
-      let formattedPhone = phoneNumber;
-      if (!formattedPhone.startsWith('+')) {
-        const cleanedPhone = cleanPhone.slice(-10); // Get last 10 digits
-        formattedPhone = '+91' + cleanedPhone; // Default to India (+91)
-      }
-
-      console.log('[Login] Formatted phone:', formattedPhone);
-
-      // Set up reCAPTCHA verifier for web
-      if (Platform.OS === 'web' && !recaptchaVerifierRef.current) {
-        console.log('[Login] Setting up reCAPTCHA verifier for web');
-        try {
-          recaptchaVerifierRef.current = new RecaptchaVerifier(auth, 'recaptcha-container', {
-            size: 'invisible',
-          });
-        } catch (err) {
-          console.warn('[Login] reCAPTCHA container not found, proceeding without it');
-        }
-      }
-
-      // Send OTP
-      const confirmationResult = await signInWithPhoneNumber(
-        auth,
-        formattedPhone,
-        recaptchaVerifierRef.current || undefined
-      );
-
-      setVerificationId(confirmationResult.verificationId);
-      setAuthMethod('otp');
-      console.log('[Login] OTP sent successfully, verification ID:', confirmationResult.verificationId);
-    } catch (err: any) {
-      console.error('[Login] Error sending OTP:', err);
-      let errorMessage = 'Failed to send OTP';
-
-      if (err.code === 'auth/invalid-phone-number') {
-        errorMessage = 'Invalid phone number format. Please use format: +91 XXXXX XXXXX';
-      } else if (err.code === 'auth/too-many-requests') {
-        errorMessage = 'Too many requests. Please try again later.';
-      } else if (err.code === 'auth/billing-not-enabled') {
-        errorMessage = 'Phone authentication is not available. Please contact support or enable billing in Firebase console.';
-      } else if (err.code === 'auth/operation-not-supported-in-this-environment') {
-        errorMessage = 'Phone OTP works best on mobile devices. Please use Gmail or Email login on web.';
-      } else if (err.message) {
-        errorMessage = err.message;
-      }
-
-      setError(errorMessage);
+      console.error('[Login] sendOtp failed:', err);
+      setError(authErrorMessage(err));
     } finally {
-      setIsLoading(false);
+      setBusy(null);
     }
   };
 
-  const handleVerifyOTP = async () => {
-    if (!otp || otp.length < 6) {
-      setError('Please enter a valid 6-digit OTP');
-      return;
-    }
-
-    if (!verificationId) {
-      setError('Verification ID not found. Please try sending OTP again.');
-      return;
-    }
-
-    setIsLoading(true);
+  const runSso = async (kind: 'google' | 'apple') => {
+    if (busy) return;
+    setBusy(kind);
     setError('');
-
     try {
-      console.log('[Login] Verifying OTP...');
-      const credential = PhoneAuthProvider.credential(verificationId, otp);
-      const result = await signInWithCredential(auth, credential);
-      const user = result.user;
-
-      console.log('[Login] OTP verified successfully, user ID:', user.uid);
-      await handleSuccessfulAuth(user.uid, user.phoneNumber || '');
-    } catch (err: any) {
-      console.error('[Login] Error verifying OTP:', err);
-      let errorMessage = 'Invalid OTP';
-
-      if (err.code === 'auth/invalid-verification-code') {
-        errorMessage = 'Invalid OTP code. Please check and try again.';
-      } else if (err.code === 'auth/code-expired') {
-        errorMessage = 'OTP code has expired. Please request a new one.';
-      } else if (err.message) {
-        errorMessage = err.message;
+      let route;
+      if (kind === 'google') {
+        const user = await signInWithGoogle();
+        if (!user) return; // cancelled
+        route = await completeSignIn(user);
+      } else {
+        const result = await signInWithApple();
+        if (!result) return;
+        route = await completeSignIn(result.user, { displayName: result.fullName });
       }
-
-      setError(errorMessage);
+      router.replace(route);
+    } catch (err) {
+      if (!isCancellation(err)) {
+        console.error(`[Login] ${kind} sign-in failed:`, err);
+        setError(authErrorMessage(err));
+      }
     } finally {
-      setIsLoading(false);
+      setBusy(null);
     }
   };
-
-  const renderInitialScreen = () => (
-    <View style={styles.content}>
-      <View style={styles.logoContainer}>
-        <Image
-          source={require('../../assets/images/Logo_EM.png')}
-          style={styles.logoImage}
-          resizeMode="contain"
-        />
-      </View>
-      <View style={styles.header}>
-        <Text style={styles.subtitle}>Connect with experts or share your expertise</Text>
-      </View>
-
-      <View style={styles.authOptions}>
-        <TouchableOpacity
-          style={styles.authButton}
-          onPress={handleGoogleLogin}
-          disabled={isGoogleLoading}
-        >
-          {isGoogleLoading ? (
-            <ActivityIndicator size="small" color="#EA4335" />
-          ) : (
-            <View style={styles.gmailIconContainer}>
-              <Text style={styles.gmailIcon}>G</Text>
-            </View>
-          )}
-          <Text style={styles.authButtonText}>
-            {isGoogleLoading ? 'Signing in...' : 'Continue with Gmail'}
-          </Text>
-          <ArrowRight size={20} color="#6B7280" />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.authButton}
-          onPress={() => setAuthMethod('phone')}
-        >
-          <Phone size={24} color="#10B981" />
-          <Text style={styles.authButtonText}>Continue with Phone</Text>
-          <ArrowRight size={20} color="#6B7280" />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.authButton}
-          onPress={() => setAuthMethod('email')}
-        >
-          <Mail size={24} color="#2563EB" />
-          <Text style={styles.authButtonText}>Continue with Email</Text>
-          <ArrowRight size={20} color="#6B7280" />
-        </TouchableOpacity>
-      </View>
-
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-      <View style={styles.footer}>
-        <Text style={styles.footerText}>
-          By continuing, you agree to our Terms of Service and Privacy Policy
-        </Text>
-      </View>
-    </View>
-  );
-
-  const renderEmailAuth = () => (
-    <View style={styles.content}>
-      <TouchableOpacity
-        style={styles.backButton}
-        onPress={() => {
-          setAuthMethod('initial');
-          setError('');
-          setEmail('');
-          setPassword('');
-        }}
-      >
-        <Text style={styles.backButtonText}>← Back</Text>
-      </TouchableOpacity>
-
-      <View style={styles.header}>
-        <Text style={styles.title}>{isSignUp ? 'Create Account' : 'Welcome Back'}</Text>
-        <Text style={styles.subtitle}>
-          {isSignUp ? 'Sign up with your email' : 'Sign in to your account'}
-        </Text>
-      </View>
-
-      <View style={styles.form}>
-        <View style={styles.inputContainer}>
-          <Mail size={20} color="#6B7280" style={styles.inputIcon} />
-          <TextInput
-            style={styles.input}
-            value={email}
-            onChangeText={(text) => {
-              setEmail(text);
-              setError('');
-            }}
-            placeholder="Email address"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-          />
-        </View>
-
-        <View style={styles.inputContainer}>
-          <TextInput
-            style={styles.input}
-            value={password}
-            onChangeText={(text) => {
-              setPassword(text);
-              setError('');
-            }}
-            placeholder="Password (min 6 characters)"
-            secureTextEntry
-            autoCapitalize="none"
-          />
-        </View>
-
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-        <TouchableOpacity
-          style={[styles.button, isLoading && styles.buttonDisabled]}
-          onPress={handleEmailAuth}
-          disabled={isLoading}
-        >
-          {isLoading ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.buttonText}>
-              {isSignUp ? 'Create Account' : 'Sign In'}
-            </Text>
-          )}
-        </TouchableOpacity>
-
-        {!isSignUp && (
-          <TouchableOpacity
-            style={styles.forgotPasswordButton}
-            onPress={() => {
-              console.log('[Login] Forgot password clicked');
-              router.push('/(auth)/forgot-password');
-            }}
-          >
-            <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
-          </TouchableOpacity>
-        )}
-
-        <TouchableOpacity
-          style={styles.switchButton}
-          onPress={() => {
-            setIsSignUp(!isSignUp);
-            setError('');
-          }}
-        >
-          <Text style={styles.switchText}>
-            {isSignUp ? 'Already have an account? ' : "Don't have an account? "}
-            <Text style={styles.switchTextBold}>
-              {isSignUp ? 'Sign In' : 'Sign Up'}
-            </Text>
-          </Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
-  const renderPhoneAuth = () => (
-    <View style={styles.content}>
-      <TouchableOpacity
-        style={styles.backButton}
-        onPress={() => {
-          setAuthMethod('initial');
-          setError('');
-          setPhoneNumber('');
-          setOtp('');
-          setVerificationId(null);
-        }}
-      >
-        <Text style={styles.backButtonText}>← Back</Text>
-      </TouchableOpacity>
-
-      <View style={styles.header}>
-        <Text style={styles.title}>Login with Phone</Text>
-        <Text style={styles.subtitle}>Enter your phone number to receive an OTP</Text>
-      </View>
-
-      <View style={styles.form}>
-        <View style={styles.inputContainer}>
-          <Phone size={20} color="#6B7280" style={styles.inputIcon} />
-          <TextInput
-            style={styles.input}
-            value={phoneNumber}
-            onChangeText={(text) => {
-              setPhoneNumber(text);
-              setError('');
-            }}
-            placeholder="+91 98765 43210"
-            keyboardType="phone-pad"
-            autoCapitalize="none"
-            editable={!isLoading}
-          />
-        </View>
-
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-        <TouchableOpacity
-          style={[styles.button, isLoading && styles.buttonDisabled]}
-          onPress={handleSendOTP}
-          disabled={isLoading}
-        >
-          {isLoading ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.buttonText}>Send OTP</Text>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      {/* Recaptcha container for web */}
-      {Platform.OS === 'web' && <View id="recaptcha-container" />}
-    </View>
-  );
-
-  const renderOTPAuth = () => (
-    <View style={styles.content}>
-      <TouchableOpacity
-        style={styles.backButton}
-        onPress={() => {
-          setAuthMethod('phone');
-          setError('');
-          setOtp('');
-        }}
-      >
-        <Text style={styles.backButtonText}>← Back</Text>
-      </TouchableOpacity>
-
-      <View style={styles.header}>
-        <Text style={styles.title}>Verify OTP</Text>
-        <Text style={styles.subtitle}>Enter the 6-digit code sent to {phoneNumber}</Text>
-      </View>
-
-      <View style={styles.form}>
-        <View style={styles.inputContainer}>
-          <TextInput
-            style={styles.input}
-            value={otp}
-            onChangeText={(text) => {
-              setOtp(text.replace(/\D/g, '').slice(0, 6));
-              setError('');
-            }}
-            placeholder="000000"
-            keyboardType="number-pad"
-            maxLength={6}
-            autoCapitalize="none"
-            editable={!isLoading}
-          />
-        </View>
-
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-        <TouchableOpacity
-          style={[styles.button, isLoading && styles.buttonDisabled]}
-          onPress={handleVerifyOTP}
-          disabled={isLoading}
-        >
-          {isLoading ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.buttonText}>Verify OTP</Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.switchButton}
-          onPress={handleSendOTP}
-          disabled={isLoading}
-        >
-          <Text style={styles.switchText}>
-            Didn't receive the code? 
-            <Text style={styles.switchTextBold}> Resend</Text>
-          </Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
 
   return (
-    <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.container}
-      >
-        <LinearGradient colors={['#EBF4FF', '#FFFFFF']} style={styles.gradient}>
-          <ScrollView
-            contentContainerStyle={styles.scrollContent}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {authMethod === 'initial' && renderInitialScreen()}
-            {authMethod === 'email' && renderEmailAuth()}
-            {authMethod === 'phone' && renderPhoneAuth()}
-            {authMethod === 'otp' && renderOTPAuth()}
-          </ScrollView>
-        </LinearGradient>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <LinearGradient colors={['#DBEAFE', '#F8FAFC', '#F8FAFC']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <View style={styles.hero}>
+            <Image source={require('../../assets/images/Logo_EM.png')} style={styles.logo} resizeMode="contain" />
+            <Text style={styles.title}>Expert advice,{'\n'}one tap away</Text>
+            <Text style={styles.subtitle}>
+              Chat or call verified experts — astrologers, coaches, lawyers, doctors and more.
+            </Text>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.label}>Mobile number</Text>
+            <View style={[styles.phoneRow, focused && styles.phoneRowFocused, !!error && styles.phoneRowError]}>
+              <Pressable
+                style={styles.countryButton}
+                onPress={() => setPickerOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Country code ${country.dial}, change`}
+              >
+                <Text style={styles.flag}>{country.flag}</Text>
+                <Text style={styles.dial}>{country.dial}</Text>
+                <ChevronDown size={16} color={authColors.textMuted} />
+              </Pressable>
+              <View style={styles.separator} />
+              <TextInput
+                style={styles.phoneInput}
+                value={digits}
+                onChangeText={(t) => {
+                  setDigits(normalizeNationalNumber(country, t));
+                  setError('');
+                }}
+                placeholder={country.code === 'IN' ? '98765 43210' : 'Mobile number'}
+                placeholderTextColor={authColors.disabled}
+                keyboardType="phone-pad"
+                textContentType="telephoneNumber"
+                autoComplete="tel"
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                onSubmitEditing={handleGetOtp}
+                returnKeyType="done"
+                accessibilityLabel="Mobile number"
+              />
+            </View>
+
+            {error ? (
+              <Text style={styles.error} accessibilityLiveRegion="polite">
+                {error}
+              </Text>
+            ) : (
+              <View style={styles.hintRow}>
+                <ShieldCheck size={14} color={authColors.textMuted} />
+                <Text style={styles.hint}>We’ll send a 6-digit code by SMS. Your number stays private.</Text>
+              </View>
+            )}
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.primaryButton,
+                (!phoneValid || !!busy) && styles.primaryButtonDisabled,
+                pressed && phoneValid && styles.pressed,
+              ]}
+              onPress={handleGetOtp}
+              disabled={!phoneValid || !!busy}
+              accessibilityRole="button"
+            >
+              {busy === 'otp' ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.primaryButtonText}>Get OTP</Text>
+              )}
+            </Pressable>
+
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>or continue with</Text>
+              <View style={styles.dividerLine} />
+            </View>
+
+            <Pressable
+              style={({ pressed }) => [styles.ssoButton, pressed && styles.pressed]}
+              onPress={() => runSso('google')}
+              disabled={!!busy}
+              accessibilityRole="button"
+            >
+              {busy === 'google' ? (
+                <ActivityIndicator color={authColors.text} />
+              ) : (
+                <>
+                  <Ionicons name="logo-google" size={20} color="#EA4335" />
+                  <Text style={styles.ssoText}>Continue with Google</Text>
+                </>
+              )}
+            </Pressable>
+
+            {appleAvailable && (
+              <Pressable
+                style={({ pressed }) => [styles.ssoButton, styles.appleButton, pressed && styles.pressed]}
+                onPress={() => runSso('apple')}
+                disabled={!!busy}
+                accessibilityRole="button"
+              >
+                {busy === 'apple' ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Ionicons name="logo-apple" size={21} color="#FFFFFF" />
+                    <Text style={[styles.ssoText, styles.appleText]}>Continue with Apple</Text>
+                  </>
+                )}
+              </Pressable>
+            )}
+
+            <Pressable
+              style={styles.emailLink}
+              onPress={() => router.push('/(auth)/email-login')}
+              accessibilityRole="link"
+            >
+              <Mail size={16} color={authColors.primary} />
+              <Text style={styles.emailLinkText}>Use email instead</Text>
+            </Pressable>
+
+            {nativeUnavailable && (
+              <View style={styles.notice}>
+                <Info size={16} color={authColors.primaryDark} />
+                <Text style={styles.noticeText}>
+                  You’re in Expo Go. Mobile OTP and Google sign-in need a development build — use email for now.
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <Text style={styles.legal}>
+            By continuing, you agree to our{' '}
+            <Text style={styles.legalLink} onPress={() => router.push('/terms-conditions')}>
+              Terms
+            </Text>{' '}
+            and{' '}
+            <Text style={styles.legalLink} onPress={() => router.push('/privacy-policy')}>
+              Privacy Policy
+            </Text>
+            .
+          </Text>
+
+          {/* Invisible reCAPTCHA host for phone sign-in on web */}
+          {Platform.OS === 'web' && <View nativeID={RECAPTCHA_CONTAINER_ID} />}
+        </ScrollView>
       </KeyboardAvoidingView>
+
+      <CountryPicker
+        visible={pickerOpen}
+        selected={country}
+        onSelect={(c) => {
+          setCountry(c);
+          setDigits((d) => d.slice(0, c.maxLength));
+        }}
+        onClose={() => setPickerOpen(false)}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  gradient: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 24,
-    justifyContent: 'center',
-    minHeight: 600,
-  },
-  logoContainer: {
-    alignItems: 'center',
-    marginBottom: 0,
-  },
-  logoImage: {
-    width: 320,
-    height: 160,
-  },
-  logoCircle: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: '#2563EB',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    elevation: 8,
-    borderWidth: 4,
-    borderColor: '#FFFFFF',
-  },
-  logoIcon: {
-    fontSize: 48,
-    fontFamily: 'Inter-Bold',
-    color: '#FFFFFF',
-  },
-  logoText: {
-    fontSize: 48,
-    fontFamily: 'Inter-Bold',
-    color: '#FFFFFF',
-    letterSpacing: 2,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 32,
-    marginTop: 0,
-  },
+  safe: { flex: 1, backgroundColor: authColors.background },
+  flex: { flex: 1 },
+  scroll: { flexGrow: 1, paddingHorizontal: 20, paddingBottom: 24, maxWidth: 480, width: '100%', alignSelf: 'center' },
+  hero: { alignItems: 'center', paddingTop: 28, paddingBottom: 24 },
+  logo: { width: 84, height: 84, marginBottom: 16 },
   title: {
-    fontSize: 32,
-    fontFamily: 'Inter-Bold',
-    color: '#1F2937',
-    marginBottom: 8,
+    fontFamily: authFonts.bold,
+    fontSize: 30,
+    lineHeight: 36,
+    color: authColors.text,
+    textAlign: 'center',
+    letterSpacing: -0.5,
   },
   subtitle: {
-    fontSize: 16,
-    fontFamily: 'Inter-Regular',
-    color: '#6B7280',
+    fontFamily: authFonts.regular,
+    fontSize: 15,
+    lineHeight: 22,
+    color: authColors.textMuted,
     textAlign: 'center',
+    marginTop: 10,
+    paddingHorizontal: 12,
   },
-  authOptions: {
-    gap: 16,
-    marginBottom: 32,
-  },
-  authButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+  card: {
+    backgroundColor: authColors.surface,
+    borderRadius: 24,
     padding: 20,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    gap: 16,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.06,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 3,
   },
-  gmailIconContainer: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  gmailIconContainer: {
-    width: 28,
-    height: 28,
-    borderRadius: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#EA4335',
-  },
-  gmailIcon: {
-    fontSize: 18,
-    fontFamily: 'Inter-Bold',
-    color: '#FFFFFF',
-  },
-  googleIcon: {
-    fontSize: 20,
-    fontFamily: 'Inter-Bold',
-    width: 24,
-    textAlign: 'center',
-    color: '#FFFFFF',
-  },
-  authButtonText: {
-    flex: 1,
-    fontSize: 16,
-    fontFamily: 'Inter-SemiBold',
-    color: '#1F2937',
-  },
-  backButton: {
-    marginBottom: 24,
-  },
-  backButtonText: {
-    fontSize: 16,
-    fontFamily: 'Inter-Medium',
-    color: '#2563EB',
-  },
-  form: {
-    marginBottom: 32,
-  },
-  inputContainer: {
+  label: { fontFamily: authFonts.semibold, fontSize: 14, color: authColors.text, marginBottom: 8 },
+  phoneRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'transparent',
-    borderRadius: 0,
-    borderWidth: 0,
-    borderBottomWidth: 1,
-    borderBottomColor: '#D1D5DB',
-    marginBottom: 24,
-    paddingHorizontal: 0,
-    paddingVertical: 12,
+    borderWidth: 1.5,
+    borderColor: authColors.border,
+    borderRadius: 14,
+    height: 56,
+    backgroundColor: authColors.surface,
   },
-  inputIcon: {
-    marginRight: 12,
-  },
-  input: {
+  phoneRowFocused: { borderColor: authColors.borderFocus },
+  phoneRowError: { borderColor: authColors.error },
+  countryButton: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, height: '100%', gap: 6 },
+  flag: { fontSize: 20 },
+  dial: { fontFamily: authFonts.semibold, fontSize: 16, color: authColors.text },
+  separator: { width: 1, height: 28, backgroundColor: authColors.border },
+  phoneInput: {
     flex: 1,
-    paddingVertical: 8,
-    fontSize: 16,
-    fontFamily: 'Inter-Regular',
-    color: '#1F2937',
-    backgroundColor: 'transparent',
+    height: '100%',
+    paddingHorizontal: 12,
+    fontFamily: authFonts.medium,
+    fontSize: 17,
+    letterSpacing: 0.5,
+    color: authColors.text,
   },
-  errorText: {
-    fontSize: 14,
-    fontFamily: 'Inter-Medium',
-    color: '#EF4444',
-    marginBottom: 16,
-    marginTop: -8,
-  },
-  button: {
-    backgroundColor: '#2563EB',
-    borderRadius: 12,
-    paddingVertical: 16,
+  hintRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+  hint: { flex: 1, fontFamily: authFonts.regular, fontSize: 12.5, color: authColors.textMuted },
+  error: { fontFamily: authFonts.medium, fontSize: 13, color: authColors.error, marginTop: 10 },
+  primaryButton: {
+    height: 54,
+    borderRadius: 14,
+    backgroundColor: authColors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 18,
   },
-  buttonDisabled: {
-    backgroundColor: '#9CA3AF',
-  },
-  buttonText: {
-    fontSize: 16,
-    fontFamily: 'Inter-SemiBold',
-    color: '#FFFFFF',
-  },
-  forgotPasswordButton: {
+  primaryButtonDisabled: { backgroundColor: authColors.disabled },
+  primaryButtonText: { fontFamily: authFonts.semibold, fontSize: 16, color: '#FFFFFF' },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 20, gap: 10 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: authColors.border },
+  dividerText: { fontFamily: authFonts.medium, fontSize: 12.5, color: authColors.textMuted },
+  ssoButton: {
+    height: 52,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: authColors.border,
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
-    marginTop: 12,
+    justifyContent: 'center',
+    gap: 10,
+    marginBottom: 10,
+    backgroundColor: authColors.surface,
   },
-  forgotPasswordText: {
-    fontSize: 14,
-    fontFamily: 'Inter-Medium',
-    color: '#2563EB',
+  ssoText: { fontFamily: authFonts.semibold, fontSize: 15, color: authColors.text },
+  appleButton: { backgroundColor: '#000000', borderColor: '#000000' },
+  appleText: { color: '#FFFFFF' },
+  emailLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10 },
+  emailLinkText: { fontFamily: authFonts.semibold, fontSize: 14, color: authColors.primary },
+  notice: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: authColors.primarySoft,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 8,
   },
-  switchButton: {
-    marginTop: 24,
-    alignItems: 'center',
-  },
-  switchText: {
-    fontSize: 14,
-    fontFamily: 'Inter-Regular',
-    color: '#6B7280',
-  },
-  switchTextBold: {
-    fontFamily: 'Inter-SemiBold',
-    color: '#2563EB',
-  },
-  footer: {
-    alignItems: 'center',
-    marginTop: 24,
-  },
-  footerText: {
+  noticeText: { flex: 1, fontFamily: authFonts.regular, fontSize: 12.5, lineHeight: 18, color: authColors.primaryDark },
+  legal: {
+    fontFamily: authFonts.regular,
     fontSize: 12,
-    fontFamily: 'Inter-Regular',
-    color: '#9CA3AF',
-    textAlign: 'center',
     lineHeight: 18,
+    color: authColors.textMuted,
+    textAlign: 'center',
+    marginTop: 20,
+    paddingHorizontal: 16,
   },
+  legalLink: { fontFamily: authFonts.semibold, color: authColors.text, textDecorationLine: 'underline' },
 });

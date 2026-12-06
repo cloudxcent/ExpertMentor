@@ -8,11 +8,14 @@ import { doc, getDoc } from 'firebase/firestore';
  * This component listens to auth state changes and handles navigation
  * It runs at the app level and redirects whenever auth state changes
  */
+const PUBLIC_ROUTES = ['terms-conditions', 'privacy-policy'];
+
 export default function NavigationHandler() {
   const { user, isLoading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
-  const [profileComplete, setProfileComplete] = useState(false);
+  // null = not checked yet; don't redirect on a guess.
+  const [profileComplete, setProfileComplete] = useState<boolean | null>(null);
   const profileCheckIntervalRef = useRef<any>(null);
 
   // Set up periodic profile check when user is logged in
@@ -23,7 +26,7 @@ export default function NavigationHandler() {
         clearInterval(profileCheckIntervalRef.current);
         profileCheckIntervalRef.current = null;
       }
-      setProfileComplete(false);
+      setProfileComplete(null);
       return;
     }
 
@@ -39,7 +42,7 @@ export default function NavigationHandler() {
             setProfileComplete(isComplete);
           }
         } else {
-          if (profileComplete) {
+          if (profileComplete !== false) {
             console.log('[NavigationHandler] Profile no longer exists');
             setProfileComplete(false);
           }
@@ -76,13 +79,16 @@ export default function NavigationHandler() {
 
     const checkAuthAndNavigate = async () => {
       const inAuthGroup = segments[0] === '(auth)';
+      // app/index.tsx decides the first screen itself; legal pages are readable while signed out.
+      const atRoot = (segments as string[]).length === 0;
+      const isPublic = PUBLIC_ROUTES.includes(segments[0] as string);
       console.log('[NavigationHandler] ✓ Loading complete - Current segment:', segments[0], 'inAuthGroup:', inAuthGroup);
       console.log('[NavigationHandler] ✓ Current user:', user?.email || 'null', 'profileComplete:', profileComplete);
 
       if (!user) {
         // User is logged out
         console.log('[NavigationHandler] ✓ User logged out, should redirect to login');
-        if (!inAuthGroup) {
+        if (!inAuthGroup && !atRoot && !isPublic) {
           console.log('[NavigationHandler] Calling router.replace("/(auth)/login")');
           try {
             router.replace('/(auth)/login');
@@ -110,7 +116,7 @@ export default function NavigationHandler() {
         } else {
           console.log('[NavigationHandler] User in auth with incomplete profile, should stay in user-type-selection');
         }
-      } else if (!inAuthGroup && !profileComplete) {
+      } else if (!atRoot && !isPublic && profileComplete === false) {
         // In main app but profile is not complete - shouldn't happen but redirect to user-type-selection
         console.log('[NavigationHandler] User in tabs but profile incomplete, redirecting to user-type-selection');
         router.replace('/(auth)/user-type-selection');

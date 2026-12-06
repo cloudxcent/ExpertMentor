@@ -4,6 +4,8 @@ import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import { auth, db } from '../config/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { INTRO_SEEN_KEY } from '../utils/introStorage';
 
 export default function IndexScreen() {
   const [redirectTo, setRedirectTo] = useState<string | null>(null);
@@ -24,8 +26,10 @@ export default function IndexScreen() {
         console.log('[Index] Firebase user:', user ? user.email : null);
 
         if (!user) {
-          console.log('[Index] ✗ No Firebase user, redirecting to login');
-          setRedirectTo('/(auth)/login');
+          // First launch shows the intro slides; afterwards go straight to login.
+          const seenIntro = await AsyncStorage.getItem(INTRO_SEEN_KEY);
+          console.log('[Index] ✗ No Firebase user, seenIntro:', !!seenIntro);
+          setRedirectTo(seenIntro ? '/(auth)/login' : '/(auth)/welcome');
           return;
         }
 
@@ -34,7 +38,8 @@ export default function IndexScreen() {
         const profileSnap = await getDoc(profileRef);
         console.log('[Index] Profile exists in Firestore:', profileSnap.exists());
 
-        if (profileSnap.exists()) {
+        // A profile document is created at sign-in, so also require it to be completed.
+        if (profileSnap.exists() && profileSnap.data().profileComplete) {
           console.log('[Index] ✓ User authenticated + profile, redirecting to tabs');
           setRedirectTo('/(tabs)');
         } else {

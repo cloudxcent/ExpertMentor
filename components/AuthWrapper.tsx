@@ -1,6 +1,7 @@
 import React, { useEffect, useState, createContext, useContext, ReactNode } from 'react';
 import { auth } from '../config/firebase';
-import { onAuthStateChanged, signOut as firebaseSignOut, User } from 'firebase/auth';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { signOutEverywhere } from '../utils/authService';
 import { callListenerService } from '../utils/callListenerService';
 
 interface AuthContextType {
@@ -73,7 +74,7 @@ export default function AuthWrapper({ children }: AuthWrapperProps) {
     console.log('[AuthWrapper] Current auth.currentUser:', auth.currentUser?.email);
     try {
       console.log('[AuthWrapper] Step 1: Calling firebaseSignOut(auth)...');
-      await firebaseSignOut(auth);
+      await signOutEverywhere();
       console.log('[AuthWrapper] Step 2: firebaseSignOut completed');
       console.log('[AuthWrapper] Step 3: auth.currentUser after signOut:', auth.currentUser);
       console.log('[AuthWrapper] ✓ signOut completed successfully');

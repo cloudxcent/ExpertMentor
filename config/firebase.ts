@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import { getAuth, initializeAuth, Auth } from 'firebase/auth';
 import { getFirestore, enableIndexedDbPersistence, CACHE_SIZE_UNLIMITED, initializeFirestore, Firestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { Platform } from 'react-native';
@@ -16,8 +16,25 @@ const firebaseConfig = {
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
 
-// Get Auth instance
-const auth = getAuth(app);
+// Get Auth instance.
+// On native, the default getAuth() keeps the session in memory only, so users
+// were signed out on every app restart. Persist it in AsyncStorage instead.
+function createAuth(): Auth {
+  if (Platform.OS === 'web') return getAuth(app);
+  try {
+    // getReactNativePersistence is only exported from the React Native build of
+    // firebase/auth, which Metro resolves on native; the web typings don't list it.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { getReactNativePersistence } = require('firebase/auth');
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+    return initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
+  } catch (error) {
+    // initializeAuth throws if auth was already initialized (e.g. Fast Refresh).
+    return getAuth(app);
+  }
+}
+const auth = createAuth();
 
 // Initialize Firestore with persistence settings
 let db: Firestore;

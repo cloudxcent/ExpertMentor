@@ -32,6 +32,18 @@ export default function ProfileSetupScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Prefill the name captured at sign-in (Google/Apple), so users don't retype it.
+  useEffect(() => {
+    const user = auth.currentUser;
+    if (!user) return;
+    getDoc(doc(db, 'profiles', user.uid))
+      .then((snap) => {
+        const savedName = (snap.exists() && snap.data().name) || user.displayName || '';
+        if (savedName) setFormData((prev) => (prev.name ? prev : { ...prev, name: savedName }));
+      })
+      .catch(() => {});
+  }, []);
+
   const validateForm = () => {
     if (!formData.name.trim()) {
       setError('Please enter your full name');
@@ -89,7 +101,8 @@ export default function ProfileSetupScreen() {
         id: user.uid,
         name: formData.name,
         bio: formData.bio,
-        email: user.email || '',
+        ...(user.email ? { email: user.email } : {}),
+        ...(user.phoneNumber ? { phoneNumber: user.phoneNumber } : {}),
         userType: formData.userType,
         experience: formData.experience || null,
         expertise: formData.expertise || null,
@@ -107,7 +120,8 @@ export default function ProfileSetupScreen() {
       console.log('[ProfileSetup] Profile exists:', docSnap.exists());
 
       // Save profile to Firestore
-      await setDoc(docRef, profilePayload);
+      // Merge, so the contact details and avatar saved at sign-in are kept.
+      await setDoc(docRef, profilePayload, { merge: true });
 
       console.log('[ProfileSetup] Profile saved successfully');
 
