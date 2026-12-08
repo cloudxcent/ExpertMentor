@@ -54,7 +54,7 @@ export class RazorpayService {
           receipt: receipt,
           partial_payment: false,
           notes: {
-            app: 'ExpertMentor',
+            app: 'askXpert',
             timestamp: new Date().toISOString(),
           },
         },

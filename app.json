@@ -1,16 +1,17 @@
 {
   "expo": {
-    "name": "ExpertMentor",
+    "name": "askXpert",
     "slug": "expertmentor",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/Logo_EM.png",
+    "icon": "./assets/images/askxpert-icon.png",
     "scheme": "expertmentor",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": false,
     "web": {
       "bundler": "metro",
-      "output": "server"
+      "output": "server",
+      "favicon": "./assets/images/askxpert-favicon.png"
     },
     "plugins": [
       "expo-router",
@@ -19,14 +20,27 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow ExpertMentor to access your camera for QR scanning and video calls."
+          "cameraPermission": "Allow askXpert to access your camera for QR scanning and video calls."
         }
       ],
       [
         "expo-av",
         {
-          "microphonePermission": "Allow ExpertMentor to access your microphone for voice calls.",
-          "cameraPermission": "Allow ExpertMentor to access your camera for video calls."
+          "microphonePermission": "Allow askXpert to access your microphone for voice calls.",
+          "cameraPermission": "Allow askXpert to access your camera for video calls."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/askxpert-splash.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "image": "./assets/images/askxpert-splash-dark.png",
+            "backgroundColor": "#0F172A"
+          }
         }
       ]
     ],
@@ -49,7 +63,7 @@
       ],
       "usesCleartextTraffic": false,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/Logo_EM.png",
+        "foregroundImage": "./assets/images/askxpert-adaptive-icon.png",
         "backgroundColor": "#ffffff"
       }
     },
@@ -65,7 +79,7 @@
         "NSPhotoLibraryAddUsageDescription": "This app needs to save photos to your library."
       }
     },
-    "description": "Connect with expert mentors for personalized guidance, coaching, and consultations through video calls and real-time chat.",
+    "description": "Ask an expert: connect instantly with verified experts for personalised guidance through chat, voice and video calls.",
     "owner": "cloudxcent",
     "runtimeVersion": "1.0.0",
     "extra": {

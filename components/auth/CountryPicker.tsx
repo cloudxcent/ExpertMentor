@@ -2,6 +2,7 @@ import React from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Check, X } from 'lucide-react-native';
 import { COUNTRIES, Country } from '../../utils/countries';
+import CountryFlag from './CountryFlag';
 import { authColors, authFonts } from './theme';
 import { useThemeRefresh, themedStyles } from '../../utils/theme';
 
@@ -41,7 +42,9 @@ export default function CountryPicker({ visible, selected, onSelect, onClose }: 
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
               >
-                <Text style={styles.flag}>{item.flag}</Text>
+                <View style={styles.flag}>
+                  <CountryFlag flag={item.flag} code={item.code} size={22} />
+                </View>
                 <Text style={styles.name}>{item.name}</Text>
                 <Text style={styles.dial}>{item.dial}</Text>
                 {isSelected && <Check size={18} color={authColors.primary} style={{ marginLeft: 8 }} />}
@@ -81,7 +84,7 @@ const styles = themedStyles({
   title: { fontFamily: authFonts.semibold, fontSize: 17, color: authColors.text },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 14 },
   rowPressed: { backgroundColor: authColors.background },
-  flag: { fontSize: 22, fontFamily: 'Inter-Regular', marginRight: 14 },
+  flag: { width: 34, alignItems: 'center', marginRight: 12 },
   name: { flex: 1, fontFamily: authFonts.medium, fontSize: 15, color: authColors.text },
   dial: { fontFamily: authFonts.medium, fontSize: 15, color: authColors.textMuted },
 });

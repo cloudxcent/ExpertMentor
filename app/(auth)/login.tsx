@@ -20,6 +20,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { ArrowRight, ChevronDown, ChevronUp, Info, Mail, ShieldCheck } from 'lucide-react-native';
 import { GoogleIcon, MicrosoftIcon } from '../../components/auth/BrandIcons';
 import CountryPicker from '../../components/auth/CountryPicker';
+import CountryFlag from '../../components/auth/CountryFlag';
+import GradientTagline from '../../components/auth/GradientTagline';
 import OtpSheet from '../../components/auth/OtpSheet';
 import { authColors, authFonts } from '../../components/auth/theme';
 import {
@@ -56,8 +58,15 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
+
+// Login page background, top to bottom. Light where the logo and tagline sit,
+// rising from deep navy (the logo's colour) at the bottom.
+const PAGE_GRADIENT_LIGHT = ['#F5F8FF', '#DCE6FE', '#5B74E0', '#0B1A6E'] as const;
+const PAGE_GRADIENT_DARK = ['#1E293B', '#172036', '#0F172A', '#020617'] as const;
+const PAGE_GRADIENT_STOPS = [0, 0.38, 0.75, 1] as const;
+
 export default function LoginScreen() {
-  useThemeRefresh();
+  const scheme = useThemeRefresh();
   // Set by the Delete Account screen after scheduling deletion.
   const { notice, until } = useLocalSearchParams<{ notice?: string; until?: string }>();
   const deletionUntil = notice === 'deletion-scheduled' && until ? new Date(until) : null;
@@ -171,12 +180,29 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <LinearGradient colors={[tc('#DBEAFE', 'bg'), tc('#F8FAFC', 'bg'), tc('#F8FAFC', 'bg')]} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
+      {/* Page background, top to bottom: light at the top, deepening to the logo's navy at the bottom. */}
+      <LinearGradient
+        colors={scheme === 'dark' ? PAGE_GRADIENT_DARK : PAGE_GRADIENT_LIGHT}
+        locations={PAGE_GRADIENT_STOPS}
+        style={StyleSheet.absoluteFill}
+      />
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={styles.hero}>
-            <Image source={require('../../assets/images/Logo_EM.png')} style={styles.logo} resizeMode="contain" />
-            <Text style={styles.title}>Your problem,{'\n'}their expertise</Text>
+            {/* Transparent logo straight on the page; white-text version on dark backgrounds. */}
+            <Image
+              source={
+                scheme === 'dark'
+                  ? require('../../assets/images/askxpert-logo-white.png')
+                  : require('../../assets/images/askxpert-logo.png')
+              }
+              style={styles.logo}
+              resizeMode="contain"
+              accessibilityLabel="askXpert"
+            />
+            <View style={styles.tagline}>
+              <GradientTagline text="Your problem, their expertise." dark={scheme === 'dark'} />
+            </View>
             <Text style={styles.subtitle}>Connect instantly with experts by chat, call or video.</Text>
           </View>
 
@@ -200,7 +226,7 @@ export default function LoginScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`Country code ${country.dial}, change`}
               >
-                <Text style={styles.flag}>{country.flag}</Text>
+                <CountryFlag flag={country.flag} code={country.code} />
                 <Text style={styles.dial}>{country.dial}</Text>
                 <ChevronDown size={16} color={authColors.textMuted} />
               </Pressable>
@@ -232,7 +258,7 @@ export default function LoginScreen() {
             ) : (
               <View style={styles.hintRow}>
                 <ShieldCheck size={14} color={authColors.textMuted} />
-                <Text style={styles.hint}>We’ll send a 6-digit code by SMS. Your number stays private.</Text>
+                <Text style={styles.hint}>We’ll text you a 6-digit code to verify.</Text>
               </View>
             )}
 
@@ -377,19 +403,20 @@ export default function LoginScreen() {
                 </Text>
               </View>
             )}
-          </View>
 
-          <Text style={styles.legal}>
-            By continuing, you agree to our{' '}
-            <Text style={styles.legalLink} onPress={() => router.push('/terms-conditions')}>
-              Terms
-            </Text>{' '}
-            and{' '}
-            <Text style={styles.legalLink} onPress={() => router.push('/privacy-policy')}>
-              Privacy Policy
+            {/* Inside the card so it stays readable over the dark bottom of the page. */}
+            <Text style={styles.legal}>
+              By continuing, you agree to our{' '}
+              <Text style={styles.legalLink} onPress={() => router.push('/terms-conditions')}>
+                Terms
+              </Text>{' '}
+              and{' '}
+              <Text style={styles.legalLink} onPress={() => router.push('/privacy-policy')}>
+                Privacy Policy
+              </Text>
+              .
             </Text>
-            .
-          </Text>
+          </View>
 
           {/* Invisible reCAPTCHA host for phone sign-in on web */}
           {Platform.OS === 'web' && <View nativeID={RECAPTCHA_CONTAINER_ID} />}
@@ -429,25 +456,27 @@ const styles = themedStyles({
   deletionNoticeText: { fontFamily: authFonts.regular, fontSize: 13, lineHeight: 19, color: '#9A3412', marginTop: 4 },
   safe: { flex: 1, backgroundColor: authColors.background },
   flex: { flex: 1 },
-  scroll: { flexGrow: 1, paddingHorizontal: 20, paddingBottom: 24, maxWidth: 480, width: '100%', alignSelf: 'center' },
-  hero: { alignItems: 'center', paddingTop: 28, paddingBottom: 24 },
-  logo: { width: 84, height: 84, marginBottom: 16 },
-  title: {
-    fontFamily: authFonts.bold,
-    fontSize: 30,
-    lineHeight: 36,
-    color: authColors.text,
-    textAlign: 'center',
-    letterSpacing: -0.5,
+  // Whole login block centred on the page; scrolls only when it doesn't fit.
+  scroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 32,
+    maxWidth: 440,
+    width: '100%',
+    alignSelf: 'center',
   },
+  hero: { alignItems: 'center', marginBottom: 24 },
+  // askXpert wordmark (872x346 artwork).
+  logo: { width: 176, height: 70 },
+  tagline: { width: '100%', alignItems: 'center', marginTop: 18 },
   subtitle: {
     fontFamily: authFonts.regular,
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 14.5,
+    lineHeight: 21,
     color: authColors.textMuted,
     textAlign: 'center',
-    marginTop: 10,
-    paddingHorizontal: 12,
+    marginTop: 6,
   },
   card: {
     backgroundColor: authColors.surface,
@@ -472,7 +501,6 @@ const styles = themedStyles({
   phoneRowFocused: { borderColor: authColors.borderFocus },
   phoneRowError: { borderColor: authColors.error },
   countryButton: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, height: '100%', gap: 6 },
-  flag: { fontSize: 20, fontFamily: 'Inter-Regular' },
   dial: { fontFamily: authFonts.semibold, fontSize: 16, color: authColors.text },
   separator: { width: 1, height: 28, backgroundColor: authColors.border },
   phoneInput: {
@@ -500,7 +528,7 @@ const styles = themedStyles({
   primaryButtonDisabled: { backgroundColor: authColors.disabled },
   primaryButtonText: { fontFamily: authFonts.semibold, fontSize: 16, color: '#FFFFFF' },
   pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
-  dividerRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 20, gap: 10 },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 18, gap: 10 },
   dividerLine: { flex: 1, height: 1, backgroundColor: authColors.border },
   dividerText: { fontFamily: authFonts.medium, fontSize: 12.5, color: authColors.textMuted },
   ssoRow: { flexDirection: 'row', justifyContent: 'center', gap: 16 },
@@ -560,8 +588,8 @@ const styles = themedStyles({
     lineHeight: 18,
     color: authColors.textMuted,
     textAlign: 'center',
-    marginTop: 20,
-    paddingHorizontal: 16,
+    marginTop: 16,
+    paddingHorizontal: 4,
   },
   legalLink: { fontFamily: authFonts.semibold, color: authColors.text, textDecorationLine: 'underline' },
 });

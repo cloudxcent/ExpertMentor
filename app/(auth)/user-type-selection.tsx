@@ -94,7 +94,7 @@ export default function UserTypeSelection() {
       <SafeAreaView style={styles.flex}>
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.header}>
-            <Text style={styles.title}>Welcome to ExpertMentor</Text>
+            <Text style={styles.title}>Welcome to askXpert</Text>
             <Text style={styles.subtitle}>How would you like to use the app?</Text>
           </View>
 

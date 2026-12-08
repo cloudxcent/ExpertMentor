@@ -493,7 +493,7 @@ export default function HomeScreen() {
           <View style={styles.sectionHeader}>
             <View style={styles.newsHeader}>
               <Newspaper size={20} color={tc("#1F2937")} />
-              <Text style={styles.sectionTitle}>ExpertMentor in News</Text>
+              <Text style={styles.sectionTitle}>askXpert in News</Text>
             </View>
           </View>            <View style={styles.newsContainer}>
             <TouchableOpacity style={styles.newsCard}>
@@ -502,7 +502,7 @@ export default function HomeScreen() {
                 style={styles.newsImage}
               />
               <View style={styles.newsContent}>
-                <Text style={styles.newsTitle}>ExpertMentor Raises $10M in Series A Funding</Text>
+                <Text style={styles.newsTitle}>askXpert Raises $10M in Series A Funding</Text>
                 <Text style={styles.newsDate}>TechCrunch • 2 days ago</Text>
               </View>
             </TouchableOpacity>
@@ -513,7 +513,7 @@ export default function HomeScreen() {
                 style={styles.newsImage}
               />
               <View style={styles.newsContent}>
-                <Text style={styles.newsTitle}>How ExpertMentor is Revolutionizing Professional Consulting</Text>
+                <Text style={styles.newsTitle}>How askXpert is Revolutionizing Professional Consulting</Text>
                 <Text style={styles.newsDate}>Forbes • 5 days ago</Text>
               </View>
             </TouchableOpacity>              <TouchableOpacity style={styles.newsCard}>
@@ -611,7 +611,7 @@ export default function HomeScreen() {
           <View style={styles.sectionHeader}>
             <View style={styles.newsHeader}>
               <Newspaper size={20} color={tc("#1F2937")} />
-              <Text style={styles.sectionTitle}>ExpertMentor in News</Text>
+              <Text style={styles.sectionTitle}>askXpert in News</Text>
             </View>
           </View>
 
@@ -622,7 +622,7 @@ export default function HomeScreen() {
                 style={styles.newsImage}
               />
               <View style={styles.newsContent}>
-                <Text style={styles.newsTitle}>ExpertMentor Raises $10M in Series A Funding</Text>
+                <Text style={styles.newsTitle}>askXpert Raises $10M in Series A Funding</Text>
                 <Text style={styles.newsDate}>TechCrunch • 2 days ago</Text>
               </View>
             </TouchableOpacity>
@@ -633,7 +633,7 @@ export default function HomeScreen() {
                 style={styles.newsImage}
               />
               <View style={styles.newsContent}>
-                <Text style={styles.newsTitle}>How ExpertMentor is Revolutionizing Professional Consulting</Text>
+                <Text style={styles.newsTitle}>How askXpert is Revolutionizing Professional Consulting</Text>
                 <Text style={styles.newsDate}>Forbes • 5 days ago</Text>
               </View>
             </TouchableOpacity>

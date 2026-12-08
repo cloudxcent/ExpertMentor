@@ -1,5 +1,5 @@
 /**
- * Sign-in backend for ExpertMentor.
+ * Sign-in backend for askXpert.
  *
  *  - sendEmailOtp / verifyEmailOtp: passwordless email sign-in with a 6-digit
  *    code. Firebase Auth has no email-OTP method, so we send and check the code
@@ -38,7 +38,7 @@ setGlobalOptions({ region: 'asia-south1', maxInstances: 10 });
 const SMTP_HOST = defineString('SMTP_HOST');
 const SMTP_PORT = defineString('SMTP_PORT', { default: '587' });
 const SMTP_USER = defineString('SMTP_USER');
-const MAIL_FROM = defineString('MAIL_FROM', { default: 'ExpertMentor <no-reply@example.com>' });
+const MAIL_FROM = defineString('MAIL_FROM', { default: 'askXpert <no-reply@example.com>' });
 const MICROSOFT_CLIENT_ID = defineString('MICROSOFT_CLIENT_ID', { default: '' });
 const SMTP_PASS = defineSecret('SMTP_PASS');
 const OTP_PEPPER = defineSecret('OTP_PEPPER'); // any long random string
@@ -98,13 +98,13 @@ function otpEmailHtml(code: string): string {
   return `<!doctype html><html><body style="margin:0;background:#F8FAFC;font-family:Arial,Helvetica,sans-serif">
   <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px"><tr><td align="center">
     <table width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#FFFFFF;border-radius:16px;padding:32px">
-      <tr><td style="font-size:20px;font-weight:bold;color:#0F172A">Your ExpertMentor sign-in code</td></tr>
+      <tr><td style="font-size:20px;font-weight:bold;color:#0F172A">Your askXpert sign-in code</td></tr>
       <tr><td style="padding-top:12px;font-size:15px;color:#475569;line-height:22px">
         Enter this code in the app to continue. It expires in 10 minutes.</td></tr>
       <tr><td style="padding:24px 0;font-size:34px;font-weight:bold;letter-spacing:10px;color:#2563EB">${code}</td></tr>
       <tr><td style="font-size:13px;color:#64748B;line-height:20px">
         If you didn’t try to sign in, you can ignore this email. Never share this code with anyone —
-        ExpertMentor staff will never ask for it.</td></tr>
+        askXpert staff will never ask for it.</td></tr>
     </table>
   </td></tr></table></body></html>`;
 }
@@ -169,8 +169,8 @@ export const sendEmailOtp = onCall({ secrets: [SMTP_PASS, OTP_PEPPER] }, async (
     await mailer().sendMail({
       from: MAIL_FROM.value(),
       to: email,
-      subject: `${code} is your ExpertMentor sign-in code`,
-      text: `Your ExpertMentor sign-in code is ${code}. It expires in 10 minutes. If you didn't request it, ignore this email.`,
+      subject: `${code} is your askXpert sign-in code`,
+      text: `Your askXpert sign-in code is ${code}. It expires in 10 minutes. If you didn't request it, ignore this email.`,
       html: otpEmailHtml(code),
     });
   } catch (error) {
@@ -316,7 +316,7 @@ function noticeText(kind: DeletionNotice, firstName: string, purgeDate: Date) {
       return {
         title: 'Your account is scheduled for deletion',
         body:
-          `Hi ${firstName}, we received your request to delete your ExpertMentor account. ` +
+          `Hi ${firstName}, we received your request to delete your askXpert account. ` +
           `It has been deactivated and will be permanently deleted on ${date}. ` +
           `Changed your mind? Just log in again before then and choose Reactivate. ` +
           `If you didn't request this, log in now to keep your account and contact support.`,
@@ -325,15 +325,15 @@ function noticeText(kind: DeletionNotice, firstName: string, purgeDate: Date) {
       return {
         title: 'Welcome back! Your account is active again',
         body:
-          `Hi ${firstName}, your ExpertMentor account has been reactivated and will not be deleted. ` +
+          `Hi ${firstName}, your askXpert account has been reactivated and will not be deleted. ` +
           `Your profile, chats, sessions and wallet are just as you left them.`,
       };
     case 'deleted':
       return {
         title: 'Your account has been deleted',
         body:
-          `Hi ${firstName}, as requested, your ExpertMentor account and its data have now been permanently deleted. ` +
-          `Thank you for using ExpertMentor. You're always welcome to sign up again.`,
+          `Hi ${firstName}, as requested, your askXpert account and its data have now been permanently deleted. ` +
+          `Thank you for using askXpert. You're always welcome to sign up again.`,
       };
   }
 }
@@ -345,7 +345,7 @@ function noticeEmailHtml(title: string, body: string): string {
     <table width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#FFFFFF;border-radius:16px;padding:32px">
       <tr><td style="font-size:20px;font-weight:bold;color:#0F172A">${esc(title)}</td></tr>
       <tr><td style="padding-top:12px;font-size:15px;color:#475569;line-height:23px">${esc(body)}</td></tr>
-      <tr><td style="padding-top:24px;font-size:12px;color:#94A3B8">ExpertMentor account notice</td></tr>
+      <tr><td style="padding-top:24px;font-size:12px;color:#94A3B8">askXpert account notice</td></tr>
     </table>
   </td></tr></table></body></html>`;
 }
