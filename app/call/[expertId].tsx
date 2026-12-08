@@ -7,6 +7,7 @@ import { voipService, AGORA_APP_ID } from '../../utils/voipService';
 import { callSignaling, CallSession, CallStatus } from '../../utils/callSignaling';
 import { auth } from '../../config/firebase';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
+import Avatar from '../../components/Avatar';
 
 const { width, height } = Dimensions.get('window');
 
@@ -509,11 +510,10 @@ export default function CallScreen() {
 
       <View style={styles.content}>
         <View style={styles.expertInfo}>
-          <Image 
-            source={{ 
-              uri: Array.isArray(expertImage) ? expertImage[0] : (expertImage as string || 'https://images.pexels.com/photos/3778603/pexels-photo-3778603.jpeg?auto=compress&cs=tinysrgb&w=400')
-            }} 
-            style={styles.expertAvatar} 
+          <Avatar
+            uri={Array.isArray(expertImage) ? expertImage[0] : (expertImage as string)}
+            name={Array.isArray(expertName) ? expertName[0] : (expertName as string)}
+            style={styles.expertAvatar}
           />
           <Text style={styles.expertName}>
             {Array.isArray(expertName) ? expertName[0] : expertName}

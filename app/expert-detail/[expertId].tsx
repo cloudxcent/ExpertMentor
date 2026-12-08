@@ -8,6 +8,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { api } from '../../utils/api';
 import ReviewModal from '../../components/ReviewModal';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
+import Avatar from '../../components/Avatar';
 
 interface Expert {
   id: string;
@@ -321,12 +322,7 @@ export default function ExpertDetailScreen() {
 
           <View style={styles.profileSection}>
             <View style={styles.imageContainer}>
-              <Image
-                source={{
-                  uri: expert.avatarUrl || 'https://images.pexels.com/photos/3778603/pexels-photo-3778603.jpeg?auto=compress&cs=tinysrgb&w=400'
-                }}
-                style={styles.profileImage}
-              />
+              <Avatar uri={expert.avatarUrl} name={expert.name} style={styles.profileImage} />
               {expert.isOnline && (
                 <View style={styles.onlineBadge}>
                   <View style={styles.onlineDot} />
@@ -428,13 +424,7 @@ export default function ExpertDetailScreen() {
               reviews.slice(0, 3).map((review) => (
                 <View key={review.id} style={styles.reviewCard}>
                   <View style={styles.reviewHeader}>
-                    {review.clientAvatar ? (
-                      <Image source={{ uri: review.clientAvatar }} style={styles.reviewerAvatar} />
-                    ) : (
-                      <View style={styles.reviewerAvatarPlaceholder}>
-                        <User size={16} color={tc("#9CA3AF")} />
-                      </View>
-                    )}
+                    <Avatar uri={review.clientAvatar} name={review.clientName} style={styles.reviewerAvatar} />
                     <View style={styles.reviewerInfo}>
                       <Text style={styles.reviewerName}>{review.clientName}</Text>
                       <View style={styles.ratingStars}>

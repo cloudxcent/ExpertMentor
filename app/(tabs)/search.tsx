@@ -16,6 +16,7 @@ import {
   SORT_OPTIONS,
 } from '../../utils/expertFilters';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
+import Avatar from '../../components/Avatar';
 
 interface Expert {
   id: string;
@@ -201,7 +202,7 @@ export default function SearchScreen() {
           isOnline: profile.isOnline || false,
           chatRate: profile.chatRate || 0,
           callRate: profile.callRate || 0,
-          image: profile.avatarUrl || 'https://images.pexels.com/photos/3778603/pexels-photo-3778603.jpeg?auto=compress&cs=tinysrgb&w=400',
+          image: profile.avatarUrl || '',
           reviews: profile.totalSessions || 0,
           industry: profile.industry || 'General'
         });
@@ -256,7 +257,7 @@ export default function SearchScreen() {
       onPress={() => router.push(`/expert-detail/${expert.id}`)}
     >
       <View style={styles.expertHeader}>
-        <Image source={{ uri: expert.image }} style={styles.expertAvatar} />
+        <Avatar uri={expert.image} name={expert.name} style={styles.expertAvatar} />
         <View style={styles.expertInfo}>
           <View style={styles.expertNameContainer}>
             <Text style={styles.expertName}>{expert.name}</Text>

@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
 import { Star, Clock, Phone, MessageCircle } from 'lucide-react-native';
 import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
+import Avatar from './Avatar';
 
 interface Expert {
   id: string;
@@ -28,7 +29,7 @@ export default function ExpertCard({ expert, onPress, onChat, onCall }: ExpertCa
   return (
     <TouchableOpacity style={styles.card} onPress={onPress}>
       <View style={styles.header}>
-        <Image source={{ uri: expert.image }} style={styles.avatar} />
+        <Avatar uri={expert.image} name={expert.name} style={styles.avatar} />
         <View style={styles.info}>
           <View style={styles.nameContainer}>
             <Text style={styles.name}>{expert.name}</Text>

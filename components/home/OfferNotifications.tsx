@@ -43,7 +43,13 @@ export default function OfferNotifications() {
         </Pressable>
       </View>
       {PROMO_OFFERS[audience].map((offer) => (
-        <View key={offer.id} style={styles.card}>
+        <Pressable
+          key={offer.id}
+          style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
+          onPress={() => router.push(offer.href)}
+          accessibilityRole="button"
+          accessibilityLabel={`${offer.title}. ${offer.description}`}
+        >
           <View style={styles.badge}>
             <Text style={styles.badgeText} numberOfLines={2}>
               {offer.badge}
@@ -59,7 +65,7 @@ export default function OfferNotifications() {
               </Pressable>
             </View>
           </View>
-        </View>
+        </Pressable>
       ))}
     </View>
   );

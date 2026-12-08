@@ -71,7 +71,7 @@ export const subscribeToExpertsList = (
           chatRate: profile.chatRate || 0,
           callRate: profile.callRate || 0,
           image:
-            profile.avatarUrl || 'https://images.pexels.com/photos/3778603/pexels-photo-3778603.jpeg?auto=compress&cs=tinysrgb&w=400',
+            profile.avatarUrl || '',
           reviews: profile.totalSessions || 0,
           industry: profile.industry || 'General',
         });

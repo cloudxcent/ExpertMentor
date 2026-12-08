@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Image, Alert, ActivityIndicator, Modal } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
-import { User, Settings, Wallet, Star, MessageCircle, Phone, TrendingUp, Bell, CircleHelp as HelpCircle, LogOut, CreditCard as Edit, Award, Clock, DollarSign, Zap, CreditCard, Gift, Repeat, ChevronRight, Briefcase } from 'lucide-react-native';
+import { User, Settings, Wallet, Star, MessageCircle, Phone, TrendingUp, Bell, CircleHelp as HelpCircle, LogOut, Pencil, Award, Clock, DollarSign, Zap, CreditCard, Gift, Repeat, ChevronRight, Briefcase } from 'lucide-react-native';
 import { addClientRole, isDualRole, Mode, modeLabel, rolesOf, switchMode, viewModeOf } from '../../utils/userMode';
 import { db, auth } from '../../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
@@ -11,6 +11,7 @@ import { api } from '../../utils/api';
 import GradientHeader from '../../components/GradientHeader';
 import PageBackground from '../../components/PageBackground';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
+import Avatar from '../../components/Avatar';
 
 interface UserProfile {
   name: string;
@@ -257,16 +258,7 @@ export default function ProfileScreen() {
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <GradientHeader style={styles.profileHeader}>
           <View style={styles.profileInfo}>
-            {userProfile.avatarUrl ? (
-              <Image
-                source={{ uri: userProfile.avatarUrl }}
-                style={styles.profileImage}
-              />
-            ) : (
-              <View style={styles.profileImagePlaceholder}>
-                <User size={40} color={tc("#FFFFFF")} />
-              </View>
-            )}
+            <Avatar uri={userProfile.avatarUrl} name={userProfile.name} style={styles.profileImage} />
             <Text style={styles.profileName}>{userProfile.name}</Text>
             <Text style={styles.profileBio}>{userProfile.bio}</Text>
             
@@ -281,8 +273,11 @@ export default function ProfileScreen() {
           <TouchableOpacity
             style={styles.editButton}
             onPress={() => router.push('/profile-edit')}
+            accessibilityRole="button"
+            accessibilityLabel="Edit profile"
+            hitSlop={8}
           >
-            <Edit size={20} color={tc("#FFFFFF")} />
+            <Pencil size={18} color={tc("#FFFFFF")} strokeWidth={2.25} />
           </TouchableOpacity>
         </GradientHeader>
 

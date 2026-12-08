@@ -1,35 +1,73 @@
-import React, { useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Image, ActivityIndicator, Alert } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { View, Text, TouchableOpacity, ScrollView, SafeAreaView, ActivityIndicator, TextInput } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { MessageCircle, Clock, AlertCircle, Phone, Camera } from 'lucide-react-native';
+import { MessageCircle, Search, X, CheckCheck, Check, Camera, FileText } from 'lucide-react-native';
 import { db, auth } from '../../config/firebase';
-import { collection, onSnapshot, getDoc, doc, getDocs, query, orderBy, where, limit, getCountFromServer } from 'firebase/firestore';
+import { collection, onSnapshot, getDoc, doc, getDocs, query, orderBy, where, limit } from 'firebase/firestore';
 import { ensureMediaUrl } from '../../utils/firebaseStorageUrl';
 import GradientHeader from '../../components/GradientHeader';
 import PageBackground from '../../components/PageBackground';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
+import Avatar from '../../components/Avatar';
+
+type Preview = { kind: 'text' | 'photo' | 'file'; text: string };
 
 interface ChatSession {
   id: string;
-  user1Id: string;
-  user2Id: string;
   otherUserId: string;
   otherUserName: string;
   otherUserImage?: string;
-  lastMessage?: string;
+  isOnline?: boolean;
+  preview: Preview | null;
+  lastFromMe: boolean;
+  lastRead: boolean;
   lastMessageAt: any;
-  createdAt: string;
-  messageCount?: number;
-  unreadCount?: number;
-  isActive: boolean;
+  unreadCount: number;
+}
+
+/** What the row shows under the name, like WhatsApp: text, "📷 Photo", "📄 report.pdf". */
+function previewOf(m: any): Preview | null {
+  if (!m) return null;
+  const items: any[] = Array.isArray(m.attachments) ? m.attachments : m.imageUrl ? [{ type: 'image' }] : [];
+  const text = (m.text || '').trim();
+  const photos = items.filter((a) => a.type === 'image').length;
+  const files = items.filter((a) => a.type === 'file');
+  if (photos && text !== '📸 Image') {
+    // A caption wins over the generic label.
+    if (text) return { kind: 'photo', text };
+    return { kind: 'photo', text: photos > 1 ? `${photos} photos` : 'Photo' };
+  }
+  if (photos) return { kind: 'photo', text: photos > 1 ? `${photos} photos` : 'Photo' };
+  if (files.length) return { kind: 'file', text: text || (files.length > 1 ? `${files.length} documents` : files[0].name || 'Document') };
+  return text ? { kind: 'text', text } : null;
+}
+
+const toDate = (t: any): Date | null => {
+  if (!t) return null;
+  const d = t.toDate?.() || new Date(t);
+  return isNaN(d.getTime()) ? null : d;
+};
+
+/** WhatsApp-style time: "10:42", "Yesterday", "Monday", "12/03/25". */
+function formatListTime(t: any) {
+  const date = toDate(t);
+  if (!date) return '';
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const day = 24 * 60 * 60 * 1000;
+  const ts = date.getTime();
+  if (ts >= startOfToday) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (ts >= startOfToday - day) return 'Yesterday';
+  if (ts >= startOfToday - 6 * day) return date.toLocaleDateString([], { weekday: 'long' });
+  return date.toLocaleDateString([], { day: '2-digit', month: '2-digit', year: '2-digit' });
 }
 
 export default function ChatTabScreen() {
   useThemeRefresh();
-  const [activeTab, setActiveTab] = useState<'active' | 'history'>('active');
+  const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [search, setSearch] = useState('');
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [totalUnreadCount, setTotalUnreadCount] = useState(0);
 
   // Live listeners for this user's sessions; replaced on every focus, removed on blur.
   const unsubscribersRef = useRef<(() => void)[]>([]);
@@ -42,13 +80,13 @@ export default function ChatTabScreen() {
 
   /** Builds one list row: the other person's profile, last message and unread count, fetched in parallel. */
   const buildSession = async (id: string, data: any, uid: string): Promise<ChatSession | null> => {
-    const { user1Id, user2Id, createdAt, lastMessageAt } = data;
+    const { user1Id, user2Id, lastMessageAt } = data;
     const otherUserId = user1Id === uid ? user2Id : user1Id;
     if (!otherUserId) return null;
     const messagesRef = collection(db, 'chat_sessions', id, 'messages');
 
     const cached = profileCacheRef.current.get(otherUserId);
-    const [profile, lastSnap, unreadSnap, countSnap] = await Promise.all([
+    const [profile, lastSnap, unreadSnap] = await Promise.all([
       cached
         ? Promise.resolve(cached)
         : getDoc(doc(db, 'profiles', otherUserId))
@@ -60,26 +98,21 @@ export default function ChatTabScreen() {
             .catch(() => null),
       getDocs(query(messagesRef, orderBy('timestamp', 'desc'), limit(1))).catch(() => null),
       getDocs(query(messagesRef, where('recipientId', '==', uid), where('isRead', '==', false))).catch(() => null),
-      getCountFromServer(messagesRef).catch(() => null),
     ]);
     if (!profile) return null;
 
     const lastMsg = lastSnap?.docs[0]?.data();
-    const lastTime = lastMsg?.timestamp || lastMessageAt;
-    const lastMsgTime = lastTime?.toDate?.() || new Date(lastTime || 0);
     return {
       id,
-      user1Id,
-      user2Id,
       otherUserId,
       otherUserName: profile.name || 'Unknown',
-      otherUserImage: ensureMediaUrl(profile.avatarUrl),
-      lastMessage: lastMsg?.text?.substring(0, 50) || (lastMsg?.imageUrl ? '📷 Photo' : 'No messages yet'),
-      lastMessageAt: lastTime,
-      createdAt,
-      messageCount: countSnap?.data().count ?? 0,
+      otherUserImage: profile.avatarUrl ? ensureMediaUrl(profile.avatarUrl) : '',
+      isOnline: !!profile.isOnline,
+      preview: previewOf(lastMsg),
+      lastFromMe: lastMsg?.senderId === uid,
+      lastRead: !!lastMsg?.isRead,
+      lastMessageAt: lastMsg?.timestamp || lastMessageAt || data.createdAt,
       unreadCount: unreadSnap?.size ?? 0,
-      isActive: Date.now() - lastMsgTime.getTime() < 24 * 60 * 60 * 1000, // message within 24 hours
     };
   };
 
@@ -109,13 +142,8 @@ export default function ChatTabScreen() {
         const built = await Promise.all([...all].map(([id, data]) => buildSession(id, data, uid).catch(() => null)));
         if (myVersion !== version) return; // a newer snapshot arrived meanwhile
         const list = built.filter((s): s is ChatSession => !!s);
-        list.sort((x, y) => {
-          const tx = x.lastMessageAt?.toDate?.() || new Date(x.lastMessageAt || 0);
-          const ty = y.lastMessageAt?.toDate?.() || new Date(y.lastMessageAt || 0);
-          return ty.getTime() - tx.getTime();
-        });
+        list.sort((x, y) => (toDate(y.lastMessageAt)?.getTime() ?? 0) - (toDate(x.lastMessageAt)?.getTime() ?? 0));
         setSessions(list);
-        setTotalUnreadCount(list.reduce((n, s) => n + (s.unreadCount || 0), 0));
         setIsLoading(false);
         clearTimeout(loadingGuard);
       };
@@ -148,139 +176,82 @@ export default function ChatTabScreen() {
     }, [])
   );
 
-  const formatTime = (timestamp: any) => {
-    if (!timestamp) return '';
-    try {
-      const date = timestamp.toDate?.() || new Date(timestamp);
-      const now = new Date();
-      const diffMs = now.getTime() - date.getTime();
-      const diffMins = Math.floor(diffMs / 60000);
-
-      if (diffMins < 1) return 'now';
-      if (diffMins < 60) return `${diffMins}m ago`;
-      if (diffMins < 1440) return `${Math.floor(diffMins / 60)}h ago`;
-      return `${Math.floor(diffMins / 1440)}d ago`;
-    } catch {
-      return '';
-    }
-  };
-
   const openChat = (session: ChatSession) => {
     router.push({
       pathname: '/chat/[expertId]',
       params: {
         expertId: session.otherUserId,
         expertName: session.otherUserName,
-        expertImage: session.otherUserImage || ''
-      }
-    });
-  };
-
-  const startCall = (session: ChatSession, callType: 'audio' | 'video') => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) {
-      Alert.alert('Error', 'User not authenticated');
-      return;
-    }
-
-    router.push({
-      pathname: '/call/[expertId]',
-      params: {
-        expertId: session.otherUserId,
-        expertName: session.otherUserName,
         expertImage: session.otherUserImage || '',
-        callType: callType,
-        callRate: '50', // Default call rate
-        fromChat: 'true',
-        chatSessionId: 'temp_id' // Will be updated later
-      }
+      },
     });
   };
 
-  const activeSessions = sessions.filter(s => s.isActive);
-  const historySessions = sessions.filter(s => !s.isActive);
+  const unreadChats = sessions.filter((s) => s.unreadCount > 0).length;
+  const totalUnread = sessions.reduce((n, s) => n + s.unreadCount, 0);
 
-  const displaySessions = activeTab === 'active' ? activeSessions : historySessions;
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return sessions.filter(
+      (s) =>
+        (filter === 'all' || s.unreadCount > 0) &&
+        (!q || s.otherUserName.toLowerCase().includes(q) || s.preview?.text.toLowerCase().includes(q))
+    );
+  }, [sessions, filter, search]);
 
-  const SessionCard = ({ session }: { session: ChatSession }) => (
-    <View style={[
-      styles.sessionCard,
-      session.unreadCount && session.unreadCount > 0 && styles.sessionCardUnread
-    ]}>
-      <TouchableOpacity 
-        style={styles.sessionTouchable}
+  const ChatRow = ({ session, last }: { session: ChatSession; last: boolean }) => {
+    const unread = session.unreadCount > 0;
+    const { preview } = session;
+    const mutedColor = tc('#64748B');
+    return (
+      <TouchableOpacity
+        style={styles.row}
         onPress={() => openChat(session)}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={`Chat with ${session.otherUserName}${unread ? `, ${session.unreadCount} unread` : ''}`}
       >
-        <View style={styles.avatarContainer}>
-          <Image
-            source={{
-              uri: session.otherUserImage || 'https://images.pexels.com/photos/3778603/pexels-photo-3778603.jpeg?auto=compress&cs=tinysrgb&w=400'
-            }}
-            style={styles.avatar}
-          />
-          {session.unreadCount && session.unreadCount > 0 && (
-            <View style={styles.unreadBadge}>
-              <Text style={styles.unreadBadgeText}>{session.unreadCount}</Text>
-            </View>
-          )}
+        <View>
+          <Avatar uri={session.otherUserImage} name={session.otherUserName} style={styles.avatar} />
+          {session.isOnline ? <View style={styles.onlineDot} /> : null}
         </View>
-        
-        <View style={styles.sessionInfo}>
-          <View style={styles.userNameRow}>
-            <Text style={[
-              styles.userName,
-              session.unreadCount && session.unreadCount > 0 && styles.userNameUnread
-            ]}>
+
+        <View style={[styles.rowBody, !last && styles.rowDivider]}>
+          <View style={styles.rowTop}>
+            <Text style={styles.name} numberOfLines={1}>
               {session.otherUserName}
             </Text>
-            {session.messageCount > 0 && (
-              <View style={styles.countContainer}>
-                <Text style={styles.messageCount}>
-                  {session.messageCount} msg{session.messageCount !== 1 ? 's' : ''}
-                </Text>
-              </View>
-            )}
+            <Text style={[styles.time, unread && styles.timeUnread]}>{formatListTime(session.lastMessageAt)}</Text>
           </View>
-          <Text style={[
-            styles.lastMessage,
-            session.unreadCount && session.unreadCount > 0 && styles.lastMessageUnread
-          ]} numberOfLines={1}>
-            {session.lastMessage || 'No messages yet'}
-          </Text>
-          <View style={styles.chatStatusRow}>
-            <Text style={styles.chatStatus}>
-              {session.messageCount === 0 ? '📋 New Chat' : '💬 Active Chat'}
-            </Text>
-            {session.unreadCount && session.unreadCount > 0 && (
-              <View style={styles.unreadIndicator}>
-                <AlertCircle size={14} color={tc("#EF4444")} />
-                <Text style={styles.unreadIndicatorText}>{session.unreadCount} unread</Text>
-              </View>
-            )}
-          </View>
-        </View>
 
-        <View style={styles.timeInfo}>
-          <Text style={styles.timeText}>{formatTime(session.lastMessageAt)}</Text>
+          <View style={styles.rowBottom}>
+            <View style={styles.previewWrap}>
+              {preview && session.lastFromMe ? (
+                session.lastRead ? (
+                  <CheckCheck size={16} color={tc('#2563EB')} style={styles.previewIcon} />
+                ) : (
+                  <Check size={16} color={mutedColor} style={styles.previewIcon} />
+                )
+              ) : null}
+              {preview?.kind === 'photo' ? <Camera size={15} color={mutedColor} style={styles.previewIcon} /> : null}
+              {preview?.kind === 'file' ? <FileText size={15} color={mutedColor} style={styles.previewIcon} /> : null}
+              <Text
+                style={[styles.preview, unread && styles.previewUnread, !preview && styles.previewEmpty]}
+                numberOfLines={1}
+              >
+                {preview ? preview.text : 'Tap to start chatting'}
+              </Text>
+            </View>
+            {unread ? (
+              <View style={styles.unreadBadge}>
+                <Text style={styles.unreadBadgeText}>{session.unreadCount > 99 ? '99+' : session.unreadCount}</Text>
+              </View>
+            ) : null}
+          </View>
         </View>
       </TouchableOpacity>
-
-      <View style={styles.callButtonsContainer}>
-        <TouchableOpacity 
-          style={styles.callButton}
-          onPress={() => startCall(session, 'audio')}
-        >
-          <Phone size={18} color={tc("#10B981")} />
-        </TouchableOpacity>
-        <TouchableOpacity 
-          style={styles.videoCallButton}
-          onPress={() => startCall(session, 'video')}
-        >
-          <Camera size={18} color={tc("#3B82F6")} />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
+    );
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -288,59 +259,73 @@ export default function ChatTabScreen() {
       <GradientHeader style={styles.header}>
         <View style={styles.headerContent}>
           <Text style={styles.headerTitle}>Messages</Text>
-          {totalUnreadCount > 0 && (
+          {totalUnread > 0 ? (
             <View style={styles.headerBadge}>
-              <Text style={styles.headerBadgeText}>{totalUnreadCount}</Text>
+              <Text style={styles.headerBadgeText}>{totalUnread > 99 ? '99+' : totalUnread}</Text>
             </View>
-          )}
+          ) : null}
         </View>
       </GradientHeader>
 
-      <View style={styles.tabsContainer}>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'active' && styles.tabActive]}
-          onPress={() => setActiveTab('active')}
-        >
-          <Text style={[styles.tabText, activeTab === 'active' && styles.tabTextActive]}>
-            Active ({activeSessions.length})
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'history' && styles.tabActive]}
-          onPress={() => setActiveTab('history')}
-        >
-          <Text style={[styles.tabText, activeTab === 'history' && styles.tabTextActive]}>
-            History ({historySessions.length})
-          </Text>
-        </TouchableOpacity>
+      <View style={styles.toolbar}>
+        <View style={styles.searchBox}>
+          <Search size={18} color={tc('#94A3B8')} />
+          <TextInput
+            style={styles.searchInput}
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search chats"
+            placeholderTextColor={tc('#94A3B8')}
+            returnKeyType="search"
+          />
+          {search ? (
+            <TouchableOpacity onPress={() => setSearch('')} hitSlop={8} accessibilityLabel="Clear search">
+              <X size={16} color={tc('#94A3B8')} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+        <View style={styles.chips}>
+          {(
+            [
+              ['all', 'All'],
+              ['unread', unreadChats ? `Unread ${unreadChats}` : 'Unread'],
+            ] as const
+          ).map(([key, label]) => (
+            <TouchableOpacity
+              key={key}
+              style={[styles.chip, filter === key && styles.chipActive]}
+              onPress={() => setFilter(key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: filter === key }}
+            >
+              <Text style={[styles.chipText, filter === key && styles.chipTextActive]}>{label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.content} contentContainerStyle={styles.contentInner} showsVerticalScrollIndicator={false}>
         {isLoading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={tc("#2563EB")} />
-            <Text style={styles.loadingText}>Loading chats...</Text>
-          </View>
-        ) : displaySessions.length === 0 ? (
           <View style={styles.emptyState}>
-            {activeTab === 'active' ? (
-              <>
-                <MessageCircle size={48} color={tc("#D1D5DB")} />
-                <Text style={styles.emptyText}>No active chats</Text>
-                <Text style={styles.emptySubtext}>Start a conversation with an expert</Text>
-              </>
-            ) : (
-              <>
-                <Clock size={48} color={tc("#D1D5DB")} />
-                <Text style={styles.emptyText}>No chat history</Text>
-                <Text style={styles.emptySubtext}>Your past chats will appear here</Text>
-              </>
-            )}
+            <ActivityIndicator size="large" color={tc('#2563EB')} />
+            <Text style={styles.emptySubtext}>Loading chats…</Text>
+          </View>
+        ) : visible.length === 0 ? (
+          <View style={styles.emptyState}>
+            <MessageCircle size={48} color={tc('#CBD5E1')} />
+            <Text style={styles.emptyText}>
+              {search ? 'No chats found' : filter === 'unread' ? 'No unread chats' : 'No chats yet'}
+            </Text>
+            <Text style={styles.emptySubtext}>
+              {search ? 'Try a different name' : filter === 'unread' ? 'You’re all caught up' : 'Start a conversation with an expert'}
+            </Text>
           </View>
         ) : (
-          displaySessions.map((session) => (
-            <SessionCard key={session.id} session={session} />
-          ))
+          <View style={styles.list}>
+            {visible.map((session, i) => (
+              <ChatRow key={session.id} session={session} last={i === visible.length - 1} />
+            ))}
+          </View>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -350,25 +335,24 @@ export default function ChatTabScreen() {
 const styles = themedStyles({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC'
+    backgroundColor: '#F8FAFC',
   },
   header: {
     paddingHorizontal: 24,
     paddingVertical: 16,
     backgroundColor: 'transparent',
     borderBottomWidth: 0,
-    borderBottomColor: '#E5E7EB'
   },
   headerContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between'
+    justifyContent: 'space-between',
   },
   headerTitle: {
     // Same size as the other tab titles (Home greeting, Find Experts).
     fontSize: 24,
-    fontFamily: 'Inter-Bold',
-    color: '#FFFFFF'
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   headerBadge: {
     backgroundColor: '#DC2626',
@@ -377,221 +361,179 @@ const styles = themedStyles({
     paddingVertical: 4,
     minWidth: 28,
     alignItems: 'center',
-    justifyContent: 'center'
+    justifyContent: 'center',
   },
   headerBadgeText: {
     color: '#FFFFFF',
-    fontFamily: 'Inter-Bold',
-    fontSize: 12
+    fontWeight: '700',
+    fontSize: 12,
   },
-  tabsContainer: {
-    flexDirection: 'row',
-    backgroundColor: 'transparent',
+  toolbar: {
     paddingHorizontal: 16,
-    borderBottomWidth: 0,
-    borderBottomColor: '#E5E7EB'
+    paddingTop: 12,
+    gap: 10,
   },
-  tab: {
-    flex: 1,
-    paddingVertical: 16,
+  searchBox: {
+    flexDirection: 'row',
     alignItems: 'center',
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent'
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    paddingHorizontal: 14,
+    height: 42,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
-  tabActive: {
-    borderBottomColor: '#2563EB'
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    color: '#0F172A',
+    paddingVertical: 0,
   },
-  tabText: {
-    fontSize: 14,
-    fontFamily: 'Inter-Medium',
-    color: '#64748B'
+  chips: {
+    flexDirection: 'row',
+    gap: 8,
   },
-  tabTextActive: {
-    color: '#1D4ED8'
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: '#E2E8F0',
+  },
+  chipActive: {
+    backgroundColor: '#DBEAFE',
+  },
+  chipText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#475569',
+  },
+  chipTextActive: {
+    color: '#1D4ED8',
+    fontWeight: '600',
   },
   content: {
     flex: 1,
+  },
+  contentInner: {
     paddingHorizontal: 16,
-    paddingVertical: 12
+    paddingVertical: 12,
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
+  list: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    overflow: 'hidden',
+  },
+  row: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 100
+    paddingLeft: 14,
   },
-  loadingText: {
-    marginTop: 12,
+  avatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#E5E7EB',
+  },
+  onlineDot: {
+    position: 'absolute',
+    right: 1,
+    bottom: 1,
+    width: 13,
+    height: 13,
+    borderRadius: 7,
+    backgroundColor: '#22C55E',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  rowBody: {
+    flex: 1,
+    marginLeft: 12,
+    paddingVertical: 13,
+    paddingRight: 14,
+  },
+  rowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  rowTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  name: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  time: {
+    fontSize: 12,
+    color: '#94A3B8',
+  },
+  timeUnread: {
+    color: '#2563EB',
+    fontWeight: '600',
+  },
+  rowBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 3,
+  },
+  previewWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  previewIcon: {
+    marginRight: 4,
+  },
+  preview: {
+    flex: 1,
     fontSize: 14,
-    fontFamily: 'Inter-Regular',
-    color: '#6B7280'
+    color: '#64748B',
+  },
+  previewUnread: {
+    color: '#0F172A',
+    fontWeight: '500',
+  },
+  previewEmpty: {
+    fontStyle: 'italic',
+    color: '#94A3B8',
+  },
+  unreadBadge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    paddingHorizontal: 6,
+    backgroundColor: '#2563EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unreadBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   emptyState: {
-    flex: 1,
-    justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 100
+    justifyContent: 'center',
+    paddingVertical: 100,
   },
   emptyText: {
     marginTop: 16,
     fontSize: 16,
-    fontFamily: 'Inter-SemiBold',
-    color: '#6B7280'
+    fontWeight: '600',
+    color: '#475569',
   },
   emptySubtext: {
     marginTop: 8,
     fontSize: 14,
-    fontFamily: 'Inter-Regular',
-    color: '#9CA3AF'
+    color: '#94A3B8',
   },
-  sessionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#E5E7EB'
-  },
-  sessionCardUnread: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA'
-  },
-  avatarContainer: {
-    position: 'relative',
-    marginRight: 12
-  },
-  avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#E5E7EB'
-  },
-  unreadBadge: {
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    backgroundColor: '#DC2626',
-    borderRadius: 12,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    minWidth: 24,
-    height: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#FFFFFF'
-  },
-  unreadBadgeText: {
-    color: '#FFFFFF',
-    fontFamily: 'Inter-Bold',
-    fontSize: 11
-  },
-  sessionInfo: {
-    flex: 1
-  },
-  userNameRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4
-  },
-  userName: {
-    fontSize: 16,
-    fontFamily: 'Inter-SemiBold',
-    color: '#1F2937',
-    flex: 1
-  },
-  userNameUnread: {
-    color: '#991B1B',
-    fontFamily: 'Inter-Bold'
-  },
-  countContainer: {
-    marginLeft: 8
-  },
-  messageCount: {
-    fontSize: 12,
-    fontFamily: 'Inter-Medium',
-    color: '#2563EB',
-    backgroundColor: '#DBEAFE',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4
-  },
-  lastMessage: {
-    fontSize: 13,
-    fontFamily: 'Inter-Regular',
-    color: '#6B7280',
-    marginBottom: 4
-  },
-  lastMessageUnread: {
-    color: '#1F2937',
-    fontFamily: 'Inter-Medium'
-  },
-  chatStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between'
-  },
-  chatStatus: {
-    fontSize: 11,
-    color: '#059669',
-    fontFamily: 'Inter-Medium'
-  },
-  unreadIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FEE2E2',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    gap: 4
-  },
-  unreadIndicatorText: {
-    fontSize: 11,
-    fontFamily: 'Inter-SemiBold',
-    color: '#DC2626'
-  },
-  timeInfo: {
-    alignItems: 'flex-end',
-    gap: 8
-  },
-  timeText: {
-    fontSize: 12,
-    fontFamily: 'Inter-Regular',
-    color: '#9CA3AF'
-  },
-  sessionTouchable: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center'
-  },
-  callButtonsContainer: {
-    flexDirection: 'row',
-    gap: 8,
-    marginLeft: 12,
-    alignItems: 'center'
-  },
-  callButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#D1FAE5',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#10B981'
-  },
-  videoCallButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#DBEAFE',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#3B82F6'
-  }
 });

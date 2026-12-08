@@ -1,16 +1,32 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Image, KeyboardAvoidingView, Platform, ActivityIndicator, Modal, FlatList, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Image, KeyboardAvoidingView, Platform, ActivityIndicator, Modal, FlatList, Alert, Pressable, Linking } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, Send, Phone, Camera, MoreVertical, Wallet, Plus, Smile, ImagePlus, X } from 'lucide-react-native';
+import { ArrowLeft, Send, Phone, Camera, MoreVertical, Wallet, Plus, Smile, Paperclip, X, ImageIcon, FileText, Download } from 'lucide-react-native';
 import { db, auth } from '../../config/firebase';
 import { collection, addDoc, query, where, orderBy, onSnapshot, serverTimestamp, getDoc, doc, setDoc, getDocs, updateDoc } from 'firebase/firestore';
 import { ensureMediaUrl } from '../../utils/firebaseStorageUrl';
 import { createMessageNotification } from '../../utils/notifications';
 import { api } from '../../utils/api.firebase';
 import { formatCurrency } from '../../utils/pricing';
-import * as ImagePicker from 'expo-image-picker';
 import GradientHeader from '../../components/GradientHeader';
 import PageBackground from '../../components/PageBackground';
+import Avatar from '../../components/Avatar';
+import ImageViewer from '../../components/chat/ImageViewer';
+import {
+  AttachmentError,
+  ChatAttachment,
+  MAX_ATTACHMENTS,
+  MAX_FILE_BYTES,
+  PendingAttachment,
+  fileBadge,
+  formatBytes,
+  pickDocuments,
+  pickFromCamera,
+  pickFromGallery,
+  openAttachment,
+  packIntoMessages,
+  uploadAttachment,
+} from '../../utils/chatAttachments';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 
 interface Message {
@@ -23,8 +39,30 @@ interface Message {
   createdAt: string;
   isRead: boolean;
   imageUrl?: string;
-  mediaType?: 'image' | 'text';
+  mediaType?: 'image' | 'file' | 'text';
+  attachments?: ChatAttachment[];
 }
+
+/** Attachments of a message, including the single imageUrl older messages used. */
+const attachmentsOf = (m: Message): ChatAttachment[] =>
+  m.attachments?.length
+    ? m.attachments
+    : m.imageUrl
+      ? [{ type: 'image', url: m.imageUrl, name: 'Photo', mimeType: 'image/jpeg' }]
+      : [];
+
+/** Text shown in notifications / chat lists for a message with attachments. */
+function attachmentSummary(items: { type: 'image' | 'file' }[]) {
+  const photos = items.filter((a) => a.type === 'image').length;
+  const files = items.length - photos;
+  const parts = [];
+  if (photos) parts.push(photos === 1 ? '📷 Photo' : `📷 ${photos} photos`);
+  if (files) parts.push(files === 1 ? '📎 File' : `📎 ${files} files`);
+  return parts.join(', ');
+}
+
+// Placeholder text older versions stored alongside an image; hide it under the photo.
+const LEGACY_IMAGE_TEXT = '📸 Image';
 
 const EMOJIS = ['😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣', '☺️', '😊', '😇', '🙂', '🙃', '😉', '😌', '😍', '🥰', '😘', '😗', '😚', '😙', '😋', '😛', '😜', '🤪', '😎', '🤓', '🧐', '😕', '😟', '🙁', '☹️', '😲', '😳', '😦', '😧', '😨', '😰', '😥', '😢', '😭', '😱', '😖', '😣', '😞', '😓', '😩', '😫', '🥱', '😤', '😡', '😠', '🤬', '😈', '👿', '💀', '☠️', '💩', '🤡', '👋', '🤚', '🖐️', '✋', '🖖', '👌', '🤌', '🤏', '✌️', '🤞', '👍', '👎', '✊', '👊', '🤛', '🤜', '👏', '🙌', '👐', '🤲', '🤝', '💅', '💪', '👂', '👃', '🧠', '🦷', '⚽', '🏀', '🏈', '⚾', '🎾', '🏐', '🏉', '🎳', '🏓', '🏸', '🏒', '🏑', '🥍', '🏏', '⛳', '🎣', '🎯', '🎮', '🎲', '🎰', '🎪', '🎨', '🎬', '🎤', '🎧', '🎼', '🎹', '🥁', '🎷', '🎺', '🎸', '🎻', '🍏', '🍎', '🍐', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓', '🍈', '🍒', '🍑', '🥭', '🍍', '🥥', '🥝', '🍅', '🍆', '🥑', '🍞', '🥐', '🥯', '🍠', '🥔', '🍟', '🍗', '🍖', '🌭', '🍔', '🍕', '🥪', '🥙', '🌮', '🌯', '🥗', '🥘', '🍝', '🍜', '🍲', '🍛', '🍣', '🍱', '🥟', '🍤', '🍙', '🍚', '🍘', '🍥', '🍢', '🍡', '🍧', '🍨', '🍦', '🍰', '🎂', '🍮', '🍭', '🍬', '🍫', '🍿', '🍩', '🍪', '☕', '🍵', '🍶', '🍾', '🍷', '🍸', '🍹', '🍺', '🍻', '🥂'];
 
@@ -40,9 +78,11 @@ export default function ChatScreen() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [expertDetails, setExpertDetails] = useState<any>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [imageViewerModal, setImageViewerModal] = useState(false);
-  const [viewingImageUrl, setViewingImageUrl] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingAttachment[]>([]);
+  const [attachSheetOpen, setAttachSheetOpen] = useState(false);
+  const [attachError, setAttachError] = useState('');
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   
   // Balance checking states
   const [userBalance, setUserBalance] = useState<number>(0);
@@ -200,7 +240,8 @@ export default function ChatScreen() {
             createdAt: data.createdAt || new Date().toISOString(),
             isRead: data.isRead || false,
             imageUrl: data.imageUrl,
-            mediaType: data.mediaType || 'text'
+            mediaType: data.mediaType || 'text',
+            attachments: Array.isArray(data.attachments) ? data.attachments : undefined,
           });
         });
 
@@ -350,10 +391,30 @@ export default function ChatScreen() {
     }
   }, [isRateLoaded, userBalance, chatRatePerMinute, isLoading, hasAddedBalance, payerId, currentUserId]);
 
-  const pickImage = async () => {
-    alert('Image uploads are temporarily disabled. Please use text messages.');
-    return;
+  const addAttachments = async (source: 'camera' | 'gallery' | 'document') => {
+    setAttachSheetOpen(false);
+    setAttachError('');
+    const room = MAX_ATTACHMENTS - pending.length;
+    if (room <= 0) {
+      setAttachError(`You can send up to ${MAX_ATTACHMENTS} attachments at a time.`);
+      return;
+    }
+    try {
+      const picked =
+        source === 'camera' ? await pickFromCamera() : source === 'gallery' ? await pickFromGallery(room) : await pickDocuments(room);
+      if (picked.length) setPending((prev) => [...prev, ...picked].slice(0, MAX_ATTACHMENTS));
+    } catch (error) {
+      console.error('[Chat] Attachment pick failed:', error);
+      const detail = (error as any)?.message;
+      setAttachError(
+        error instanceof AttachmentError
+          ? error.message
+          : `Couldn’t add that attachment. Please try again.${__DEV__ && detail ? ` (${detail})` : ''}`
+      );
+    }
   };
+
+  const removePending = (id: string) => setPending((prev) => prev.filter((p) => p.id !== id));
 
   const insertEmoji = (emoji: string) => {
     setNewMessage(prev => prev + emoji);
@@ -368,7 +429,7 @@ export default function ChatScreen() {
       return;
     }
 
-    if (!newMessage.trim() && !selectedImage) {
+    if (!newMessage.trim() && pending.length === 0) {
       return;
     }
 
@@ -377,40 +438,65 @@ export default function ChatScreen() {
     }
 
     setIsSending(true);
+    setAttachError('');
 
     try {
       const messageText = newMessage.trim();
-      
-      if (!messageText && !selectedImage) {
-        setIsSending(false);
+
+      // Upload attachments first. One that fails (e.g. a document while Storage is off)
+      // doesn't block the rest; it stays in the tray with an explanation.
+      const attachments: ChatAttachment[] = [];
+      const failed: PendingAttachment[] = [];
+      let failMessage = '';
+      for (let i = 0; i < pending.length; i++) {
+        setUploadProgress(pending.length > 1 ? `Uploading ${i + 1} of ${pending.length}…` : 'Uploading…');
+        try {
+          attachments.push(await uploadAttachment(sessionId, pending[i]));
+        } catch (error) {
+          console.error('[Chat] Attachment upload failed:', error);
+          failed.push(pending[i]);
+          failMessage =
+            error instanceof AttachmentError ? error.message : `"${pending[i].name}" couldn’t be sent. Please try again.`;
+        }
+      }
+      setUploadProgress(null);
+      if (!messageText && attachments.length === 0) {
+        setAttachError(failMessage);
         return;
       }
+      const summary = attachmentSummary(attachments);
 
       const sessionRef = doc(db, 'chat_sessions', sessionId);
       const messagesRef = collection(sessionRef, 'messages');
 
-      const messageData: any = {
-        text: messageText || (selectedImage ? '📸 Image' : ''),
-        senderId: currentUserId,
-        senderName: currentUserName || 'User',
-        receiverId: expert,
-        recipientId: expert, // Add recipientId for unread tracking
-        timestamp: serverTimestamp(),
-        createdAt: new Date().toISOString(),
-        isRead: false,
-        mediaType: selectedImage ? 'image' : 'text',
-        sessionId: sessionId,
-        billedAmount: chatRatePerMinute
-      };
-
-      // Store image as base64 data URI if selected
-      if (selectedImage) {
-        messageData.imageUrl = selectedImage;
+      // Inline photos are large, so a big batch may need several messages (Firestore's 1 MB limit).
+      let firstMessageId = '';
+      const groups: ChatAttachment[][] = attachments.length ? packIntoMessages(attachments) : [[]];
+      for (let g = 0; g < groups.length; g++) {
+        const group = groups[g];
+        const firstImage = group.find((a) => a.type === 'image');
+        const messageData: any = {
+          text: g === 0 ? messageText : '',
+          senderId: currentUserId,
+          senderName: currentUserName || 'User',
+          receiverId: expert,
+          recipientId: expert, // Add recipientId for unread tracking
+          timestamp: serverTimestamp(),
+          createdAt: new Date().toISOString(),
+          isRead: false,
+          mediaType: firstImage ? 'image' : group.length ? 'file' : 'text',
+          sessionId: sessionId,
+          billedAmount: chatRatePerMinute
+        };
+        if (group.length) {
+          messageData.attachments = group;
+          // Older app versions only read imageUrl.
+          if (firstImage) messageData.imageUrl = firstImage.url;
+        }
+        const docRef = await addDoc(messagesRef, messageData);
+        if (!firstMessageId) firstMessageId = docRef.id;
+        console.log('[Chat] ✓ Message saved:', docRef.id, '| Billing rate applied:', chatRatePerMinute);
       }
-
-      const docRef = await addDoc(messagesRef, messageData);
-
-      console.log('[Chat] ✓ Message saved:', docRef.id, '| Billing rate applied:', chatRatePerMinute);
 
       await setDoc(sessionRef, { 
         lastMessageAt: serverTimestamp(),
@@ -435,8 +521,13 @@ export default function ChatScreen() {
           expert,
           currentUserId,
           currentUserName || 'User',
-          messageText || '📸 Image',
-          unreadCount
+          messageText || summary,
+          unreadCount,
+          {
+            sessionId,
+            messageId: firstMessageId,
+            kind: attachments.some((a) => a.type === 'image') ? 'photo' : attachments.length ? 'file' : 'text',
+          }
         );
         console.log('[Chat] ✓ Notification created for recipient');
       } catch (notifError) {
@@ -445,11 +536,19 @@ export default function ChatScreen() {
       }
 
       setNewMessage('');
-      setSelectedImage(null);
+      setPending(failed);
+      if (failMessage) setAttachError(failMessage);
       setShowEmojiPicker(false);
     } catch (error: any) {
       console.error('[Chat] ✗ Send error:', error?.code || error?.message || error);
+      const detail = error?.code || error?.message;
+      setAttachError(
+        error instanceof AttachmentError
+          ? error.message
+          : `Message not sent. Please check your connection and try again.${__DEV__ && detail ? ` (${detail})` : ''}`
+      );
     } finally {
+      setUploadProgress(null);
       setIsSending(false);
     }
   };
@@ -464,62 +563,30 @@ export default function ChatScreen() {
     });
   };
 
-  const openImageViewer = (imageUrl: string) => {
-    setViewingImageUrl(ensureMediaUrl(imageUrl));
-    setImageViewerModal(true);
+  // Every photo in the conversation, oldest first, so the viewer can swipe through them.
+  const chatImages = React.useMemo(
+    () =>
+      messages.flatMap((m) =>
+        attachmentsOf(m)
+          .filter((a) => a.type === 'image')
+          .map((a) => ({ url: a.url, messageId: m.id }))
+      ),
+    [messages]
+  );
+
+  const openImage = (messageId: string, url: string) => {
+    const i = chatImages.findIndex((img) => img.messageId === messageId && img.url === url);
+    setViewerIndex(i >= 0 ? i : 0);
   };
 
-  const downloadImage = async (imageUrl: string) => {
-    try {
-      if (!imageUrl) {
-        alert('No image to download');
-        return;
-      }
-
-      const response = await fetch(imageUrl);
-      const blob = await response.blob();
-      
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        const base64 = (reader.result as string).split(',')[1];
-        const fileName = `chat-image_${Date.now()}.jpg`;
-        
-        // For web, trigger download
-        if (Platform.OS === 'web') {
-          const link = document.createElement('a');
-          link.href = `data:image/jpeg;base64,${base64}`;
-          link.download = fileName;
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
-          console.log('[Chat] Image downloaded:', fileName);
-          alert(`Image saved as ${fileName}`);
-        } else {
-          // For mobile, save to local file system
-          try {
-            const docDir = (FileSystem as any).documentDirectory;
-            if (docDir) {
-              const fileUri = `${docDir}${fileName}`;
-              await FileSystem.writeAsStringAsync(fileUri, base64, {
-                encoding: 'base64' as any,
-              });
-              console.log('[Chat] Image saved to:', fileUri);
-              alert(`Image saved to Downloads`);
-            } else {
-              console.warn('[Chat] Document directory not available on this platform');
-              alert('Cannot save to file system on this platform');
-            }
-          } catch (fsError) {
-            console.warn('[Chat] Could not save to file system:', fsError);
-            alert('Could not save image to file system');
-          }
-        }
-      };
-      reader.readAsDataURL(blob);
-    } catch (error) {
-      console.error('[Chat] Download error:', error);
-      alert('Failed to download image');
-    }
+  const openFile = (file: ChatAttachment) => {
+    openAttachment(file.url.startsWith('data:') ? file : { ...file, url: ensureMediaUrl(file.url) }).catch((error) => {
+      console.error('[Chat] Open file failed:', error);
+      Alert.alert(
+        'Can’t open file',
+        error instanceof AttachmentError ? error.message : 'Please try again, or check that an app on this phone can open this file type.'
+      );
+    });
   };
 
   const getChatStatus = () => {
@@ -605,14 +672,13 @@ export default function ChatScreen() {
         </TouchableOpacity>
 
         <View style={styles.expertInfo}>
-          {expertDetails?.avatarUrl && (
-            <TouchableOpacity onPress={downloadProfileImage}>
-              <Image
-                source={{ uri: ensureMediaUrl(expertDetails.avatarUrl) }}
-                style={styles.expertImage}
-              />
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity onPress={downloadProfileImage} disabled={!expertDetails?.avatarUrl}>
+            <Avatar
+              uri={expertDetails?.avatarUrl ? ensureMediaUrl(expertDetails.avatarUrl) : ''}
+              name={(expertName as string) || expertDetails?.name}
+              style={styles.expertImage}
+            />
+          </TouchableOpacity>
           <View>
             <Text style={styles.expertName}>{expertName || expertDetails?.name || 'Expert'}</Text>
             <View style={styles.statusRow}>
@@ -692,38 +758,66 @@ export default function ChatScreen() {
           ) : (
             messages.map((message, index) => {
               const isSender = message.senderId === currentUserId;
-              const safeImageUrl = message.imageUrl ? ensureMediaUrl(message.imageUrl) : null;
-              
+              const items = attachmentsOf(message);
+              const photos = items.filter((a) => a.type === 'image');
+              const files = items.filter((a) => a.type === 'file');
+              const shownPhotos = photos.slice(0, 4);
+              const extraPhotos = photos.length - shownPhotos.length;
+              const showText = !!message.text && !(photos.length && message.text === LEGACY_IMAGE_TEXT);
+
               return (
                 <View
                   key={message.id || index}
                   style={[
                     styles.messageBubble,
-                    isSender ? styles.userMessage : styles.expertMessage
+                    isSender ? styles.userMessage : styles.expertMessage,
+                    items.length > 0 && styles.attachmentBubble,
                   ]}
                 >
-                  {safeImageUrl && (
-                    <TouchableOpacity 
-                      style={styles.imageWrapper}
-                      onPress={() => openImageViewer(safeImageUrl)}
-                    >
-                      <Image
-                        source={{ uri: safeImageUrl }}
-                        style={styles.messageImage}
-                        resizeMode="cover"
-                        onError={(e) => {
-                          console.log('[Chat] ❌ Image load error for URL:', safeImageUrl, 'Error:', e.nativeEvent.error);
-                        }}
-                        onLoadStart={() => {
-                          console.log('[Chat] 📸 Loading image:', safeImageUrl);
-                        }}
-                        onLoad={() => {
-                          console.log('[Chat] ✅ Image loaded successfully');
-                        }}
-                      />
-                    </TouchableOpacity>
+                  {shownPhotos.length > 0 && (
+                    <View style={[styles.photoGrid, shownPhotos.length === 1 && styles.photoGridSingle]}>
+                      {shownPhotos.map((photo, i) => (
+                        <TouchableOpacity
+                          key={`${i}-${photo.url.slice(-16)}`}
+                          style={shownPhotos.length === 1 ? styles.photoSingle : styles.photoTile}
+                          onPress={() => openImage(message.id, photo.url)}
+                          accessibilityRole="imagebutton"
+                          accessibilityLabel="Open photo"
+                          activeOpacity={0.85}
+                        >
+                          <Image source={{ uri: ensureMediaUrl(photo.url) }} style={styles.photoImage} resizeMode="cover" />
+                          {i === shownPhotos.length - 1 && extraPhotos > 0 && (
+                            <View style={styles.photoMore}>
+                              <Text style={styles.photoMoreText}>+{extraPhotos}</Text>
+                            </View>
+                          )}
+                        </TouchableOpacity>
+                      ))}
+                    </View>
                   )}
-                  {message.text && (
+                  {files.map((file, i) => (
+                    <TouchableOpacity
+                      key={`f-${i}`}
+                      style={[styles.fileCard, isSender ? styles.fileCardSender : styles.fileCardReceiver]}
+                      onPress={() => openFile(file)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open ${file.name}`}
+                    >
+                      <View style={styles.fileIcon}>
+                        <FileText size={20} color={tc('#2563EB')} />
+                      </View>
+                      <View style={styles.fileInfo}>
+                        <Text style={[styles.fileName, isSender && styles.fileNameSender]} numberOfLines={1}>
+                          {file.name}
+                        </Text>
+                        <Text style={[styles.fileMeta, isSender && styles.fileMetaSender]}>
+                          {[fileBadge(file.name, file.mimeType), formatBytes(file.size)].filter(Boolean).join(' · ')}
+                        </Text>
+                      </View>
+                      <Download size={18} color={isSender ? '#FFFFFF' : tc('#64748B')} />
+                    </TouchableOpacity>
+                  ))}
+                  {showText && (
                     <Text style={[
                       styles.messageText,
                       isSender ? styles.userMessageText : styles.expertMessageText
@@ -751,23 +845,47 @@ export default function ChatScreen() {
           )}
         </ScrollView>
 
-        {/* Image Preview */}
-        {selectedImage && (
-          <View style={styles.imagePreviewContainer}>
-            <Image 
-              source={{ uri: selectedImage }} 
-              style={styles.imagePreview}
-              resizeMode="cover"
-              onError={(e) => console.log('[Chat] Preview image error:', e)}
-            />
-            <TouchableOpacity
-              style={styles.removeImageButton}
-              onPress={() => setSelectedImage(null)}
-            >
-              <X size={16} color={tc("#FFFFFF")} />
-            </TouchableOpacity>
+        {/* Attachments waiting to be sent */}
+        {pending.length > 0 && (
+          <View style={styles.pendingBar}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pendingRow}>
+              {pending.map((item) => (
+                <View key={item.id} style={styles.pendingItem}>
+                  {item.type === 'image' ? (
+                    <Image source={{ uri: item.uri }} style={styles.pendingThumb} resizeMode="cover" />
+                  ) : (
+                    <View style={[styles.pendingThumb, styles.pendingFile]}>
+                      <FileText size={22} color={tc('#2563EB')} />
+                      <Text style={styles.pendingFileName} numberOfLines={2}>
+                        {item.name}
+                      </Text>
+                    </View>
+                  )}
+                  {!isSending && (
+                    <TouchableOpacity
+                      style={styles.pendingRemove}
+                      onPress={() => removePending(item.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${item.name}`}
+                      hitSlop={8}
+                    >
+                      <X size={14} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              ))}
+            </ScrollView>
+            {uploadProgress && <Text style={styles.pendingStatus}>{uploadProgress}</Text>}
           </View>
         )}
+        {attachError ? (
+          <View style={styles.attachErrorBar}>
+            <Text style={styles.attachErrorText}>{attachError}</Text>
+            <TouchableOpacity onPress={() => setAttachError('')} accessibilityLabel="Dismiss" hitSlop={8}>
+              <X size={16} color={tc('#B91C1C')} />
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
         {/* Emoji Picker Modal */}
         {showEmojiPicker && (
@@ -819,10 +937,12 @@ export default function ChatScreen() {
           
           <TouchableOpacity
             style={styles.iconButton}
-            onPress={pickImage}
+            onPress={() => setAttachSheetOpen(true)}
             disabled={isSending || !isRateLoaded || !isChatActive}
+            accessibilityRole="button"
+            accessibilityLabel="Attach photo or file"
           >
-            <ImagePlus size={20} color={!isRateLoaded || !isChatActive ? tc("#D1D5DB") : tc("#2563EB")} />
+            <Paperclip size={20} color={!isRateLoaded || !isChatActive ? tc("#D1D5DB") : tc("#2563EB")} />
           </TouchableOpacity>
           
           <TextInput
@@ -849,9 +969,9 @@ export default function ChatScreen() {
           </TouchableOpacity>
           
           <TouchableOpacity
-            style={[styles.sendButton, (isSending || (!newMessage.trim() && !selectedImage) || !isRateLoaded || !isChatActive) && styles.sendButtonDisabled]}
+            style={[styles.sendButton, (isSending || (!newMessage.trim() && pending.length === 0) || !isRateLoaded || !isChatActive) && styles.sendButtonDisabled]}
             onPress={handleSendMessage}
-            disabled={isSending || (!newMessage.trim() && !selectedImage) || !isRateLoaded || !isChatActive}
+            disabled={isSending || (!newMessage.trim() && pending.length === 0) || !isRateLoaded || !isChatActive}
           >
             {isSending ? (
               <ActivityIndicator size="small" color={tc("#FFFFFF")} />
@@ -862,51 +982,49 @@ export default function ChatScreen() {
         </View>
       </KeyboardAvoidingView>
 
-      {/* Image Viewer Modal */}
+      {/* Full-screen image viewer: swipe between all chat photos, tap outside / X / back to close */}
+      <ImageViewer images={chatImages} startIndex={viewerIndex} onClose={() => setViewerIndex(null)} />
+
+      {/* Attachment picker sheet */}
       <Modal
-        visible={imageViewerModal}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setImageViewerModal(false)}
+        visible={attachSheetOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setAttachSheetOpen(false)}
       >
-        <View style={styles.imageViewerContainer}>
-          <TouchableOpacity
-            style={styles.imageViewerBackdrop}
-            activeOpacity={1}
-            onPress={() => setImageViewerModal(false)}
-          />
-          
-          <View style={styles.imageViewerContent}>
-            {/* Close Button */}
-            <TouchableOpacity
-              style={styles.imageViewerCloseButton}
-              onPress={() => setImageViewerModal(false)}
-            >
-              <X size={28} color={tc("#FFFFFF")} />
+        <Pressable style={styles.sheetBackdrop} onPress={() => setAttachSheetOpen(false)}>
+          <Pressable style={styles.sheet} onPress={() => {}}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>Share</Text>
+            {[
+              { key: 'camera' as const, label: 'Camera', hint: 'Take a photo', Icon: Camera },
+              { key: 'gallery' as const, label: 'Photos', hint: `Up to ${MAX_ATTACHMENTS} at once`, Icon: ImageIcon },
+              { key: 'document' as const, label: 'Document', hint: 'PDF, Word, Excel and more', Icon: FileText },
+            ]
+              .filter((o) => Platform.OS !== 'web' || o.key !== 'camera')
+              .map(({ key, label, hint, Icon }) => (
+              <TouchableOpacity
+                key={key}
+                style={styles.sheetOption}
+                onPress={() => {
+                  setAttachSheetOpen(false);
+                  addAttachments(key);
+                }}
+              >
+                <View style={styles.sheetIcon}>
+                  <Icon size={20} color={tc('#2563EB')} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sheetOptionText}>{label}</Text>
+                  <Text style={styles.sheetOptionHint}>{hint}</Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity style={styles.sheetCancel} onPress={() => setAttachSheetOpen(false)}>
+              <Text style={styles.sheetCancelText}>Cancel</Text>
             </TouchableOpacity>
-
-            {/* Image */}
-            {viewingImageUrl && (
-              <Image
-                source={{ uri: viewingImageUrl }}
-                style={styles.fullImage}
-                resizeMode="contain"
-              />
-            )}
-
-            {/* Download Button */}
-            <TouchableOpacity
-              style={styles.downloadButton}
-              onPress={() => {
-                if (viewingImageUrl) {
-                  downloadImage(viewingImageUrl);
-                }
-              }}
-            >
-              <Text style={styles.downloadButtonText}>⬇ Download Image</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+          </Pressable>
+        </Pressable>
       </Modal>
 
       {/* Balance Check Modal */}
@@ -1165,28 +1283,154 @@ const styles = themedStyles({
     borderRadius: 8,
     marginBottom: 8,
   },
-  imagePreviewContainer: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+  pendingBar: {
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#E5E7EB',
+    paddingVertical: 8,
   },
-  imagePreview: {
-    width: '100%',
-    height: 120,
-    borderRadius: 12,
+  pendingRow: {
+    paddingHorizontal: 12,
+    gap: 10,
   },
-  removeImageButton: {
-    position: 'absolute',
-    top: 16,
-    right: 16,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
-    borderRadius: 16,
-    width: 32,
-    height: 32,
-    justifyContent: 'center',
+  pendingItem: {
+    paddingTop: 6,
+    paddingRight: 6,
+  },
+  pendingThumb: {
+    width: 72,
+    height: 72,
+    borderRadius: 10,
+    backgroundColor: '#F3F4F6',
+  },
+  pendingFile: {
     alignItems: 'center',
+    justifyContent: 'center',
+    padding: 6,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  pendingFileName: {
+    fontSize: 10,
+    color: '#374151',
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  pendingRemove: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(17, 24, 39, 0.8)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pendingStatus: {
+    fontSize: 12,
+    color: '#2563EB',
+    paddingHorizontal: 14,
+    paddingTop: 6,
+  },
+  attachErrorBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FEF2F2',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#FECACA',
+  },
+  attachErrorText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#B91C1C',
+  },
+  attachmentBubble: {
+    padding: 4,
+    overflow: 'hidden',
+  },
+  photoGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 3,
+    width: 222,
+  },
+  photoGridSingle: {
+    width: 230,
+  },
+  photoSingle: {
+    width: 230,
+    height: 230,
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  photoTile: {
+    width: 109,
+    height: 109,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  photoImage: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#E5E7EB',
+  },
+  photoMore: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoMoreText: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '700',
+  },
+  fileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: 12,
+    marginTop: 4,
+    minWidth: 210,
+    maxWidth: 250,
+  },
+  fileCardSender: {
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  fileCardReceiver: {
+    backgroundColor: '#F3F4F6',
+  },
+  fileIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fileInfo: {
+    flex: 1,
+  },
+  fileName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  fileNameSender: {
+    color: '#FFFFFF',
+  },
+  fileMeta: {
+    fontSize: 11,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  fileMetaSender: {
+    color: 'rgba(255, 255, 255, 0.8)',
   },
   emojiPickerContainer: {
     maxHeight: '40%',
@@ -1292,56 +1536,68 @@ const styles = themedStyles({
     color: '#0369A1',
     fontFamily: 'Inter-Medium',
   },
-  imageViewerContainer: {
+  sheetBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.95)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    justifyContent: 'flex-end',
   },
-  imageViewerBackdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  imageViewerContent: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    width: '100%',
+  sheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
     paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 28,
   },
-  imageViewerCloseButton: {
-    position: 'absolute',
-    top: 50,
-    right: 20,
-    zIndex: 10,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    borderRadius: 24,
-    width: 48,
-    height: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#E5E7EB',
+    marginBottom: 12,
   },
-  fullImage: {
-    width: '100%',
-    height: '70%',
-    borderRadius: 8,
-  },
-  downloadButton: {
-    position: 'absolute',
-    bottom: 40,
-    backgroundColor: '#2563EB',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 8,
-    marginTop: 20,
-  },
-  downloadButtonText: {
-    color: '#FFFFFF',
+  sheetTitle: {
     fontSize: 16,
-    fontFamily: 'Inter-Bold',
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 8,
+  },
+  sheetOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 12,
+  },
+  sheetIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetOptionText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  sheetOptionHint: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  sheetCancel: {
+    marginTop: 8,
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+  },
+  sheetCancelText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#374151',
   },
   balanceWarningBanner: {
     flexDirection: 'row',

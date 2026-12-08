@@ -22,6 +22,7 @@ import ModeSwitch from '../../components/ModeSwitch';
 import CompleteProfileBanner from '../../components/home/CompleteProfileBanner';
 import { isDualRole, Mode, viewModeOf } from '../../utils/userMode';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
+import Avatar from '../../components/Avatar';
 
 interface UserProfile {
   id: string;
@@ -270,7 +271,7 @@ export default function HomeScreen() {
           isOnline: profile.isOnline || false,
           chatRate: profile.chatRate || 0,
           callRate: profile.callRate || 0,
-          image: profile.avatarUrl || 'https://images.pexels.com/photos/3778603/pexels-photo-3778603.jpeg?auto=compress&cs=tinysrgb&w=400',
+          image: profile.avatarUrl || '',
           reviews: profile.totalSessions || 0,
           keywords: [profile.name, profile.expertise, profile.bio, profile.industry, profile.category, profile.skills]
             .flat()
@@ -302,7 +303,7 @@ export default function HomeScreen() {
       onPress={() => router.push(`/expert-detail/${expert.id}`)}
     >
       <View style={styles.expertHeader}>
-        <Image source={{ uri: expert.image }} style={styles.expertAvatar} />
+        <Avatar uri={expert.image} name={expert.name} style={styles.expertAvatar} />
         <View style={styles.expertInfo}>
           <View style={styles.expertNameContainer}>
             <Text style={styles.expertName}>{expert.name}</Text>

@@ -7,6 +7,7 @@ import { api } from '../utils/api';
 import GradientHeader from '../components/GradientHeader';
 import PageBackground from '../components/PageBackground';
 import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
+import Avatar from '../components/Avatar';
 
 interface Review {
   id: string;
@@ -88,13 +89,7 @@ export default function ReviewsScreen() {
     <View style={styles.reviewCard}>
       <View style={styles.reviewHeader}>
         <View style={styles.reviewerInfo}>
-          {review.clientAvatar ? (
-            <Image source={{ uri: review.clientAvatar }} style={styles.reviewerAvatar} />
-          ) : (
-            <View style={styles.reviewerAvatarPlaceholder}>
-              <User size={20} color={tc("#9CA3AF")} />
-            </View>
-          )}
+          <Avatar uri={review.clientAvatar} name={review.clientName} style={styles.reviewerAvatar} />
           <View style={styles.reviewerDetails}>
             <Text style={styles.reviewerName}>{review.clientName}</Text>
             <Text style={styles.reviewDate}>

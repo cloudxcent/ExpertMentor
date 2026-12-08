@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Image, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Image, Alert, ActivityIndicator, Modal, Pressable, Platform } from 'react-native';
 import { router } from 'expo-router';
-import { ArrowLeft, Save, Camera } from 'lucide-react-native';
+import { ArrowLeft, Save, Camera, ImageIcon, Trash2 } from 'lucide-react-native';
 import { db, auth } from '../config/firebase';
 import { doc, updateDoc, getDoc } from 'firebase/firestore';
-import * as ImagePicker from 'expo-image-picker';
+import { AvatarError, AvatarSource, pickAvatar, uploadAvatar } from '../utils/avatar';
 import GradientHeader from '../components/GradientHeader';
 import PageBackground from '../components/PageBackground';
+import Avatar from '../components/Avatar';
 import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 
 interface UserProfile {
@@ -86,10 +87,53 @@ export default function ProfileEditScreen() {
     }
   };
 
-  const pickImage = async () => {
-    Alert.alert('Info', 'Image uploads are temporarily disabled. You can update your profile without an avatar.');
-    return;
+  const [photoSheetOpen, setPhotoSheetOpen] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+
+  /** Saves the photo straight away, like other apps, so it isn't lost if the user leaves without tapping Save. */
+  const saveAvatar = async (url: string | null) => {
+    if (!profile) return;
+    await updateDoc(doc(db, 'profiles', profile.id), { avatarUrl: url, updatedAt: new Date().toISOString() });
+    setAvatarUrl(url || '');
   };
+
+  const changePhoto = async (source: AvatarSource) => {
+    setPhotoSheetOpen(false);
+    setPhotoError('');
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    try {
+      const asset = await pickAvatar(source);
+      if (!asset) return;
+      setUploading(true);
+      const url = await uploadAvatar(uid, asset);
+      await saveAvatar(url);
+    } catch (error: any) {
+      console.error('[ProfileEdit] Photo update failed:', error);
+      setPhotoError(
+        error instanceof AvatarError ? error.message : 'We couldn’t update your photo. Please check your connection and try again.'
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const removePhoto = async () => {
+    setPhotoSheetOpen(false);
+    setPhotoError('');
+    try {
+      setUploading(true);
+      await saveAvatar(null);
+    } catch (error) {
+      console.error('[ProfileEdit] Photo remove failed:', error);
+      setPhotoError('We couldn’t remove your photo. Please try again.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // Web has no camera picker in most browsers and no crop screen, so go straight to the file chooser there.
+  const pickImage = () => (Platform.OS === 'web' ? changePhoto('library') : setPhotoSheetOpen(true));
 
   const validateMobileNumber = (number: string): boolean => {
     // Indian mobile number validation (10 digits)
@@ -199,27 +243,54 @@ export default function ProfileEditScreen() {
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         {/* Avatar Section */}
         <View style={styles.avatarSection}>
-          <View style={styles.avatarContainer}>
-            {avatarUrl && !avatarUrl.startsWith('blob:') ? (
-              <Image 
-                source={{ uri: avatarUrl }} 
-                style={styles.avatarImage}
-                onError={(error) => console.log('[Profile] Image load error:', error.nativeEvent.error)}
-              />
-            ) : (
-              <View style={styles.avatarPlaceholder}>
-                <Text style={styles.placeholderText}>No Photo</Text>
+          <Pressable
+            style={styles.avatarContainer}
+            onPress={pickImage}
+            disabled={uploading}
+            accessibilityRole="button"
+            accessibilityLabel="Change profile photo"
+          >
+            <Avatar uri={avatarUrl} name={name || profile.name} style={styles.avatarImage} />
+            {uploading && (
+              <View style={styles.avatarBusy}>
+                <ActivityIndicator color="#FFFFFF" />
               </View>
             )}
-          </View>
-          <TouchableOpacity
-            style={styles.changePhotoButton}
-            onPress={pickImage}
-          >
-            <Camera size={18} color={tc("#FFFFFF")} />
-            <Text style={styles.changePhotoText}>Tap to change photo</Text>
+            <View style={styles.cameraBadge}>
+              <Camera size={16} color="#FFFFFF" />
+            </View>
+          </Pressable>
+          <TouchableOpacity onPress={pickImage} disabled={uploading} accessibilityRole="button">
+            <Text style={styles.changePhotoLink}>{uploading ? 'Updating photo…' : avatarUrl ? 'Change photo' : 'Add photo'}</Text>
           </TouchableOpacity>
+          {photoError ? <Text style={styles.photoError}>{photoError}</Text> : null}
         </View>
+
+        <Modal visible={photoSheetOpen} transparent animationType="slide" onRequestClose={() => setPhotoSheetOpen(false)}>
+          <Pressable style={styles.sheetBackdrop} onPress={() => setPhotoSheetOpen(false)}>
+            <Pressable style={styles.sheet} onPress={() => {}}>
+              <View style={styles.sheetHandle} />
+              <Text style={styles.sheetTitle}>Profile photo</Text>
+              <TouchableOpacity style={styles.sheetOption} onPress={() => changePhoto('camera')} accessibilityRole="button">
+                <View style={styles.sheetIcon}><Camera size={20} color={tc('#2563EB')} /></View>
+                <Text style={styles.sheetOptionText}>Take photo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.sheetOption} onPress={() => changePhoto('library')} accessibilityRole="button">
+                <View style={styles.sheetIcon}><ImageIcon size={20} color={tc('#2563EB')} /></View>
+                <Text style={styles.sheetOptionText}>Choose from gallery</Text>
+              </TouchableOpacity>
+              {avatarUrl ? (
+                <TouchableOpacity style={styles.sheetOption} onPress={removePhoto} accessibilityRole="button">
+                  <View style={[styles.sheetIcon, styles.sheetIconDanger]}><Trash2 size={20} color={tc('#DC2626')} /></View>
+                  <Text style={[styles.sheetOptionText, styles.sheetDangerText]}>Remove photo</Text>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity style={styles.sheetCancel} onPress={() => setPhotoSheetOpen(false)} accessibilityRole="button">
+                <Text style={styles.sheetCancelText}>Cancel</Text>
+              </TouchableOpacity>
+            </Pressable>
+          </Pressable>
+        </Modal>
 
         {/* Profile Fields */}
         <View style={styles.formSection}>
@@ -393,7 +464,9 @@ const styles = themedStyles({
     marginBottom: 16
   },
   avatarContainer: {
-    marginBottom: 16
+    width: 120,
+    height: 120,
+    marginBottom: 12,
   },
   avatarImage: {
     width: 120,
@@ -409,25 +482,46 @@ const styles = themedStyles({
     justifyContent: 'center',
     alignItems: 'center'
   },
-  placeholderText: {
-    color: '#9CA3AF',
-    fontSize: 12,
-    fontFamily: 'Inter-Regular'
-  },
-  changePhotoButton: {
-    flexDirection: 'row',
+  avatarBusy: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 60,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
+  },
+  cameraBadge: {
+    position: 'absolute',
+    right: 2,
+    bottom: 2,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: '#2563EB',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 8
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  changePhotoText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontFamily: 'Inter-Medium'
+  changePhotoLink: { fontSize: 15, fontFamily: 'Inter-SemiBold', color: '#2563EB', paddingVertical: 4 },
+  photoError: { fontSize: 13, fontFamily: 'Inter-Medium', color: '#DC2626', textAlign: 'center', marginTop: 6, paddingHorizontal: 24 },
+  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.45)', justifyContent: 'flex-end' },
+  sheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 28,
   },
+  sheetHandle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: '#CBD5E1', marginBottom: 14 },
+  sheetTitle: { fontSize: 17, fontFamily: 'Inter-SemiBold', color: '#0F172A', marginBottom: 8 },
+  sheetOption: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, minHeight: 52 },
+  sheetIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#EFF6FF', alignItems: 'center', justifyContent: 'center' },
+  sheetIconDanger: { backgroundColor: '#FEF2F2' },
+  sheetOptionText: { fontSize: 16, fontFamily: 'Inter-Medium', color: '#0F172A' },
+  sheetDangerText: { color: '#DC2626' },
+  sheetCancel: { marginTop: 8, height: 50, borderRadius: 12, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
+  sheetCancelText: { fontSize: 16, fontFamily: 'Inter-SemiBold', color: '#334155' },
   formSection: {
     paddingHorizontal: 16,
     paddingVertical: 16,

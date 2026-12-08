@@ -15,6 +15,7 @@ import { Audio } from 'expo-av';
 import { router } from 'expo-router';
 import { callSignaling, CallSession } from '../utils/callSignaling';
 import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
+import Avatar from './Avatar';
 
 const { width, height } = Dimensions.get('window');
 
@@ -185,12 +186,7 @@ export default function IncomingCallHandler({
       <View style={styles.content}>
         {/* Caller Info */}
         <View style={styles.callerSection}>
-          <Image
-            source={{
-              uri: call.callerImage || 'https://images.pexels.com/photos/3778603/pexels-photo-3778603.jpeg?auto=compress&cs=tinysrgb&w=400',
-            }}
-            style={styles.callerAvatar}
-          />
+          <Avatar uri={call.callerImage} name={call.callerName} style={styles.callerAvatar} />
           <Text style={styles.callerName}>{call.callerName}</Text>
           <Text style={styles.callTypeText}>
             {call.callType === 'video' ? '📹 Video Call' : '📞 Voice Call'}

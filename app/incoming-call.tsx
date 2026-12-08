@@ -6,6 +6,7 @@ import { Audio } from 'expo-av';
 import { callSignaling, CallSession } from '../utils/callSignaling';
 import { auth } from '../config/firebase';
 import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
+import Avatar from '../components/Avatar';
 
 const { width, height } = Dimensions.get('window');
 
@@ -180,12 +181,9 @@ export default function IncomingCallScreen() {
       <View style={styles.content}>
         {/* Caller Info */}
         <View style={styles.callerInfoSection}>
-          <Image
-            source={{
-              uri: Array.isArray(callerImage)
-                ? callerImage[0]
-                : callerImage || 'https://images.pexels.com/photos/3778603/pexels-photo-3778603.jpeg?auto=compress&cs=tinysrgb&w=400'
-            }}
+          <Avatar
+            uri={Array.isArray(callerImage) ? callerImage[0] : callerImage}
+            name={Array.isArray(callerName) ? callerName[0] : callerName}
             style={styles.callerImage}
           />
           <Text style={styles.callerName}>

@@ -9,6 +9,7 @@ import GradientHeader from '../components/GradientHeader';
 import PageBackground from '../components/PageBackground';
 import { viewModeOf } from '../utils/userMode';
 import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
+import Avatar from '../components/Avatar';
 
 interface ChatSession {
   id: string;
@@ -509,12 +510,7 @@ export default function MySessionsScreen() {
               {scheduledSessions.map((session) => (
                 <View key={session.id} style={styles.expertSessionCard}>
                   <View style={styles.sessionHeader}>
-                    <Image
-                      source={{
-                        uri: session.clientImage || 'https://images.pexels.com/photos/3778603/pexels-photo-3778603.jpeg?auto=compress&cs=tinysrgb&w=400'
-                      }}
-                      style={styles.clientAvatar}
-                    />
+                    <Avatar uri={session.clientImage} name={session.clientName} style={styles.clientAvatar} />
                     
                     <View style={styles.clientInfo}>
                       <View style={styles.clientNameRow}>
@@ -593,12 +589,7 @@ export default function MySessionsScreen() {
               style={styles.sessionCard}
               onPress={() => openChat(session)}
             >
-              <Image
-                source={{
-                  uri: session.otherUserImage || 'https://images.pexels.com/photos/3778603/pexels-photo-3778603.jpeg?auto=compress&cs=tinysrgb&w=400'
-                }}
-                style={styles.avatar}
-              />
+              <Avatar uri={session.otherUserImage} name={session.otherUserName} style={styles.avatar} />
               
               <View style={styles.sessionInfo}>
                 <View style={styles.userNameRow}>

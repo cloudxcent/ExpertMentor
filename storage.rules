@@ -10,6 +10,24 @@ service firebase.storage {
       allow delete: if request.auth.uid == resource.metadata.createdBy;
     }
 
+    // Chat photos and files (up to 10 MB each), for signed-in users.
+    match /chat_attachments/{sessionId}/{fileName} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.resource.size < 10 * 1024 * 1024;
+      allow update, delete: if false;
+    }
+
+    // Profile photos: anyone signed in can view; only the owner can upload
+    // their own, as an image under 2 MB.
+    match /avatars/{userId}/{fileName} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
     // Allow all other authenticated users to read
     match /{allPaths=**} {
       allow read: if request.auth != null;

@@ -17,7 +17,7 @@
   },
   "storage": [
     {
-      "bucket": "expertmentor-3c14.appspot.com",
+      "bucket": "expertmentor-3c814.firebasestorage.app",
       "rules": "storage.rules"
     }
   ]

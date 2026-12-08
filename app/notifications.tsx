@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, SafeAreaView, RefreshControl } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { ArrowLeft, Bell, MessageCircle, Star, DollarSign, CheckCircle, AlertCircle } from 'lucide-react-native';
+import { ArrowLeft, Bell, MessageCircle, Star, DollarSign, CheckCircle, AlertCircle, Image as ImageIcon, FileText, Gift } from 'lucide-react-native';
 import { auth } from '../config/firebase';
 import { api } from '../utils/api';
 import OfferNotifications from '../components/home/OfferNotifications';
@@ -120,9 +120,37 @@ export default function NotificationsScreen() {
       );
     }
     
-    // Navigate to relevant screen based on notification type
-    if (notification.type === 'message' && notification.data?.sessionId) {
-      router.push(`/chat/${notification.data.senderId}`);
+    openNotificationTarget(notification);
+  };
+
+  /** Sends the user to whatever the notification is about. */
+  const openNotificationTarget = ({ type, data = {} }: Notification) => {
+    switch (type) {
+      case 'message': {
+        // Text, photo or document: all open the conversation with the sender.
+        const otherUserId = data.senderId;
+        if (!otherUserId) return router.push('/(tabs)/chat');
+        return router.push({
+          pathname: '/chat/[expertId]',
+          params: { expertId: otherUserId, expertName: data.senderName || '' },
+        });
+      }
+      case 'offer':
+      case 'promo':
+        return router.push(data.href || '/offers');
+      case 'review':
+        return router.push('/reviews');
+      case 'payment':
+      case 'wallet':
+        return router.push('/wallet');
+      case 'session_request':
+      case 'session_accepted':
+      case 'session_completed':
+      case 'incoming_call':
+      case 'missed_call':
+        return router.push('/my-sessions');
+      default:
+        if (typeof data.href === 'string' && data.href.startsWith('/')) router.push(data.href);
     }
   };
 
@@ -149,10 +177,15 @@ export default function NotificationsScreen() {
     }
   };
 
-  const getNotificationIcon = (type: string) => {
+  const getNotificationIcon = (type: string, kind?: string) => {
     switch (type) {
       case 'message':
+        if (kind === 'photo') return <ImageIcon size={20} color={tc("#2563EB")} />;
+        if (kind === 'file') return <FileText size={20} color={tc("#2563EB")} />;
         return <MessageCircle size={20} color={tc("#2563EB")} />;
+      case 'offer':
+      case 'promo':
+        return <Gift size={20} color={tc("#F97316")} />;
       case 'review':
         return <Star size={20} color={tc("#F59E0B")} />;
       case 'payment':
@@ -264,7 +297,7 @@ export default function NotificationsScreen() {
             onPress={() => handleNotificationPress(notification)}
           >
             <View style={styles.notificationIcon}>
-              {getNotificationIcon(notification.type)}
+              {getNotificationIcon(notification.type, notification.data?.kind)}
             </View>
             <View style={styles.notificationContent}>
               <View style={styles.notificationHeader}>

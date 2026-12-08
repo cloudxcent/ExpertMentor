@@ -9,7 +9,9 @@ export const createMessageNotification = async (
   senderId: string,
   senderName: string,
   messageContent: string,
-  unreadCount: number
+  unreadCount: number,
+  /** Where a tap should go: the chat session, and what the message carried. */
+  extra: { sessionId?: string; messageId?: string; kind?: 'text' | 'photo' | 'file' } = {}
 ) => {
   try {
     const title = `New message from ${senderName}`;
@@ -26,7 +28,7 @@ export const createMessageNotification = async (
       'message',
       title,
       message,
-      { senderId, senderName, unreadCount }
+      { senderId, senderName, unreadCount, ...extra }
     );
   } catch (error) {
     console.error('Error creating message notification:', error);

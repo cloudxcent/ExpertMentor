@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Star, Send } from 'lucide-react-native';
 import GradientHeader from '../../components/GradientHeader';
 import PageBackground from '../../components/PageBackground';
+import Avatar from '../../components/Avatar';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 
 export default function SessionReviewScreen() {
@@ -64,10 +65,7 @@ export default function SessionReviewScreen() {
 
       <View style={styles.content}>
         <GradientHeader style={styles.sessionCard}>
-          <Image 
-            source={{ uri: expertImage as string }} 
-            style={styles.expertImage} 
-          />
+          <Avatar uri={expertImage as string} name={expertName as string} style={styles.expertImage} />
           <Text style={styles.expertName}>{expertName}</Text>
           <Text style={styles.sessionDetails}>
             {sessionType === 'call' ? 'Voice Call' : 'Chat Session'} • {duration} • ₹{cost}
