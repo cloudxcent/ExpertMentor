@@ -191,7 +191,7 @@ const styles = themedStyles({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     paddingVertical: 16,
     backgroundColor: 'transparent',
     borderBottomWidth: 0,
@@ -210,7 +210,7 @@ const styles = themedStyles({
   },
   content: {
     flex: 1,
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
   },
   welcomeSection: {
     alignItems: 'center',
@@ -218,7 +218,7 @@ const styles = themedStyles({
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     marginVertical: 16,
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
   },
   welcomeTitle: {
     fontSize: 24,

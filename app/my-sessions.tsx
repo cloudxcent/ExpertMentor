@@ -1,465 +1,136 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Image, ActivityIndicator, SectionList } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, TouchableOpacity, ScrollView, SafeAreaView, ActivityIndicator } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { ArrowLeft, MessageCircle, Phone, CheckCircle, Clock, DollarSign, Star, User } from 'lucide-react-native';
+import { ArrowLeft, MessageCircle } from 'lucide-react-native';
 import { db, auth } from '../config/firebase';
-import { collection, onSnapshot, getDoc, doc, getDocs, query, orderBy, where } from 'firebase/firestore';
+import { collection, onSnapshot, getDoc, doc, getDocs, query, orderBy, where, limit, getCountFromServer } from 'firebase/firestore';
 import { ensureMediaUrl } from '../utils/firebaseStorageUrl';
 import GradientHeader from '../components/GradientHeader';
 import PageBackground from '../components/PageBackground';
-import { viewModeOf } from '../utils/userMode';
+import { Mode, viewModeOf } from '../utils/userMode';
 import { useThemeRefresh, themedStyles, tc } from '../utils/theme';
 import Avatar from '../components/Avatar';
 
 interface ChatSession {
   id: string;
-  user1Id: string;
-  user2Id: string;
   otherUserId: string;
   otherUserName: string;
   otherUserImage?: string;
-  lastMessage?: string;
+  lastMessage: string;
   lastMessageAt: any;
-  createdAt: string;
-  messageCount?: number;
+  messageCount: number;
 }
 
-interface ScheduledSession {
-  id: string;
-  clientId: string;
-  clientName: string;
-  clientImage?: string;
-  type: 'chat' | 'call';
-  status: 'scheduled' | 'active' | 'completed' | 'cancelled';
-  duration: number;
-  cost: number;
-  rating?: number;
-  scheduledAt?: any;
-  completedAt?: any;
+function previewOf(m: any): string {
+  if (!m) return '';
+  const text = (m.text || '').trim();
+  const items: any[] = Array.isArray(m.attachments) ? m.attachments : m.imageUrl ? [{ type: 'image' }] : [];
+  if (text && text !== '📸 Image') return text;
+  if (items.some((a) => a.type === 'image')) return '📷 Photo';
+  if (items.length) return '📄 Document';
+  return text;
 }
 
+const toMillis = (t: any): number => {
+  if (!t) return 0;
+  const d = t.toDate?.() ?? new Date(t);
+  const ms = d.getTime?.();
+  return Number.isFinite(ms) ? ms : 0;
+};
+
+/**
+ * Every conversation the user is part of — whether they started it or the other
+ * person did — in both Advice and Expert mode. Stays live while open.
+ */
 export default function MySessionsScreen() {
   useThemeRefresh();
   const [sessions, setSessions] = useState<ChatSession[]>([]);
-  const [scheduledSessions, setScheduledSessions] = useState<ScheduledSession[]>([]);
+  const [mode, setMode] = useState<Mode>('client');
   const [isLoading, setIsLoading] = useState(true);
-  const [userProfile, setUserProfile] = useState<any>(null);
-  const unsubscribeRef = React.useRef<(() => void) | null>(null);
-
-  const loadUserAndSessions = async () => {
-    try {
-      setIsLoading(true);
-      const currentUser = auth.currentUser;
-      if (!currentUser) {
-        console.warn('[MySessions] No authenticated user found');
-        setIsLoading(false);
-        return;
-      }
-
-      setUserProfile({ id: currentUser.uid, email: currentUser.email });
-
-      // Load chat sessions if user is not an expert
-      // Fetch user profile to check userType
-      const profileRef = doc(db, 'profiles', currentUser.uid);
-      const profileSnap = await getDoc(profileRef);
-      const userType = profileSnap.exists() ? viewModeOf(profileSnap.data()) : 'client';
-      
-      if (userType !== 'expert') {
-        console.log('[MySessions] Loading chat sessions for user:', currentUser.uid);
-        const sessionsRef = collection(db, 'chat_sessions');
-        
-        // Create queries for sessions where user is user1 or user2
-        const q1 = query(sessionsRef, where('user1Id', '==', currentUser.uid));
-        
-        // Subscribe to user1 sessions
-        const unsubscribe1 = onSnapshot(q1, async (snapshot1) => {
-          console.log('[MySessions] User1 sessions:', snapshot1.size);
-          const activeSessions: ChatSession[] = [];
-
-          for (const docSnap of snapshot1.docs) {
-            const sessionData = docSnap.data();
-            const { user1Id, user2Id, createdAt, lastMessageAt } = sessionData;
-
-            console.log('[MySessions] Processing session:', docSnap.id);
-
-            const otherUserId = user1Id === currentUser.uid ? user2Id : user1Id;
-
-            try {
-              const otherUserRef = doc(db, 'profiles', otherUserId);
-              const otherUserSnap = await getDoc(otherUserRef);
-
-              if (otherUserSnap.exists()) {
-                const otherUserData = otherUserSnap.data();
-                
-                // Get last message
-                const messagesRef = collection(db, 'chat_sessions', docSnap.id, 'messages');
-                const messagesQuery = query(messagesRef, orderBy('timestamp', 'desc'));
-                
-                try {
-                  const messagesSnap = await getDocs(messagesQuery);
-                  let lastMessage = '';
-                  let lastTime = lastMessageAt;
-                  const messageCount = messagesSnap.docs.length;
-
-                  if (messagesSnap.docs.length > 0) {
-                    const lastMsg = messagesSnap.docs[0].data();
-                    lastMessage = lastMsg.text?.substring(0, 50) || '';
-                    lastTime = lastMsg.timestamp || lastMessageAt;
-                  }
-
-                  activeSessions.push({
-                    id: docSnap.id,
-                    user1Id,
-                    user2Id,
-                    otherUserId,
-                    otherUserName: otherUserData.name || 'Unknown',
-                    otherUserImage: ensureMediaUrl(otherUserData.avatarUrl),
-                    lastMessage: lastMessage || 'No messages yet',
-                    lastMessageAt: lastTime,
-                    createdAt,
-                    messageCount
-                  });
-                } catch (msgErr) {
-                  console.log('[MySessions] No messages in session yet');
-                  activeSessions.push({
-                    id: docSnap.id,
-                    user1Id,
-                    user2Id,
-                    otherUserId,
-                    otherUserName: otherUserData.name || 'Unknown',
-                    otherUserImage: ensureMediaUrl(otherUserData.avatarUrl),
-                    lastMessage: 'No messages yet',
-                    lastMessageAt,
-                    createdAt,
-                    messageCount: 0
-                  });
-                }
-              }
-            } catch (err) {
-              console.error('[MySessions] Error fetching user profile:', err);
-            }
-          }
-
-          // Also get user2 sessions
-          const q2 = query(sessionsRef, where('user2Id', '==', currentUser.uid));
-          try {
-            const snapshot2 = await getDocs(q2);
-            console.log('[MySessions] User2 sessions:', snapshot2.size);
-
-            for (const docSnap of snapshot2.docs) {
-              const sessionData = docSnap.data();
-              const { user1Id, user2Id, createdAt, lastMessageAt } = sessionData;
-
-              const otherUserId = user1Id === currentUser.uid ? user2Id : user1Id;
-
-              try {
-                const otherUserRef = doc(db, 'profiles', otherUserId);
-                const otherUserSnap = await getDoc(otherUserRef);
-
-                if (otherUserSnap.exists()) {
-                  const otherUserData = otherUserSnap.data();
-                  
-                  const messagesRef = collection(db, 'chat_sessions', docSnap.id, 'messages');
-                  const messagesQuery = query(messagesRef, orderBy('timestamp', 'desc'));
-                  
-                  try {
-                    const messagesSnap = await getDocs(messagesQuery);
-                    let lastMessage = '';
-                    let lastTime = lastMessageAt;
-                    const messageCount = messagesSnap.docs.length;
-
-                    if (messagesSnap.docs.length > 0) {
-                      const lastMsg = messagesSnap.docs[0].data();
-                      lastMessage = lastMsg.text?.substring(0, 50) || '';
-                      lastTime = lastMsg.timestamp || lastMessageAt;
-                    }
-
-                    activeSessions.push({
-                      id: docSnap.id,
-                      user1Id,
-                      user2Id,
-                      otherUserId,
-                      otherUserName: otherUserData.name || 'Unknown',
-                      otherUserImage: ensureMediaUrl(otherUserData.avatarUrl),
-                      lastMessage: lastMessage || 'No messages yet',
-                      lastMessageAt: lastTime,
-                      createdAt,
-                      messageCount
-                    });
-                  } catch (msgErr) {
-                    console.log('[MySessions] No messages in user2 session yet');
-                    activeSessions.push({
-                      id: docSnap.id,
-                      user1Id,
-                      user2Id,
-                      otherUserId,
-                      otherUserName: otherUserData.name || 'Unknown',
-                      otherUserImage: ensureMediaUrl(otherUserData.avatarUrl),
-                      lastMessage: 'No messages yet',
-                      lastMessageAt,
-                      createdAt,
-                      messageCount: 0
-                    });
-                  }
-                }
-              } catch (err) {
-                console.error('[MySessions] Error fetching user2 profile:', err);
-              }
-            }
-          } catch (err) {
-            console.warn('[MySessions] Error fetching user2 sessions:', err);
-          }
-
-          console.log('[MySessions] ✓ Loaded', activeSessions.length, 'sessions');
-          setSessions(activeSessions.sort((a, b) => {
-            const timeA = a.lastMessageAt?.toDate?.() || new Date(a.lastMessageAt || 0);
-            const timeB = b.lastMessageAt?.toDate?.() || new Date(b.lastMessageAt || 0);
-            return timeB.getTime() - timeA.getTime();
-          }));
-          setIsLoading(false);
-        }, (error: any) => {
-          console.error('[MySessions] ✗ Listener error:', error?.code || error?.message || error);
-          setIsLoading(false);
-        });
-
-        unsubscribeRef.current = unsubscribe1;
-      } else {
-        // Load expert sessions
-        loadExpertSessions(currentUser.uid);
-      }
-    } catch (error) {
-      console.error('[MySessions] ✗ Error loading sessions:', error);
-      setIsLoading(false);
-    }
-  };
-
-  const loadExpertSessions = async (expertId: string) => {
-    try {
-      // Query chat_sessions where expert is expert (one side) or user2 (other side)
-      const sessionsRef = collection(db, 'chat_sessions');
-      
-      // Get sessions where user is user1 (expert side)
-      const q1 = query(sessionsRef, where('user1Id', '==', expertId));
-      
-      // Subscribe to sessions
-      const unsubscribe1 = onSnapshot(q1, async (snapshot1) => {
-        console.log('[MySessions] Expert chat sessions (as user1):', snapshot1.size);
-        const expert_sessions: ScheduledSession[] = [];
-
-        // Process user1 sessions
-        for (const docSnap of snapshot1.docs) {
-          const sessionData = docSnap.data();
-          const { user1Id, user2Id, createdAt, lastMessageAt } = sessionData;
-
-          const otherUserId = user1Id === expertId ? user2Id : user1Id;
-
-          try {
-            const otherUserRef = doc(db, 'profiles', otherUserId);
-            const otherUserSnap = await getDoc(otherUserRef);
-
-            if (otherUserSnap.exists()) {
-              const otherUserData = otherUserSnap.data();
-              
-              // Get message count
-              const messagesRef = collection(db, 'chat_sessions', docSnap.id, 'messages');
-              const messagesQuery = query(messagesRef, orderBy('timestamp', 'desc'));
-              
-              try {
-                const messagesSnap = await getDocs(messagesQuery);
-                const messageCount = messagesSnap.docs.length;
-
-                expert_sessions.push({
-                  id: docSnap.id,
-                  clientId: otherUserId,
-                  clientName: otherUserData.name || 'Unknown',
-                  clientImage: ensureMediaUrl(otherUserData.avatarUrl),
-                  type: 'chat',
-                  status: 'active',
-                  duration: 0,
-                  cost: 0,
-                  rating: 0,
-                  scheduledAt: lastMessageAt || createdAt,
-                  completedAt: lastMessageAt
-                });
-              } catch (msgErr) {
-                console.log('[MySessions] No messages in user1 session yet');
-                expert_sessions.push({
-                  id: docSnap.id,
-                  clientId: otherUserId,
-                  clientName: otherUserData.name || 'Unknown',
-                  clientImage: ensureMediaUrl(otherUserData.avatarUrl),
-                  type: 'chat',
-                  status: 'active',
-                  duration: 0,
-                  cost: 0,
-                  rating: 0,
-                  scheduledAt: createdAt,
-                  completedAt: lastMessageAt
-                });
-              }
-            }
-          } catch (err) {
-            console.error('[MySessions] Error fetching user profile for user1:', err);
-          }
-        }
-
-        // Also get sessions where user is user2
-        const q2 = query(sessionsRef, where('user2Id', '==', expertId));
-        try {
-          const snapshot2 = await getDocs(q2);
-          console.log('[MySessions] Expert chat sessions (as user2):', snapshot2.size);
-
-          for (const docSnap of snapshot2.docs) {
-            const sessionData = docSnap.data();
-            const { user1Id, user2Id, createdAt, lastMessageAt } = sessionData;
-
-            const otherUserId = user1Id === expertId ? user2Id : user1Id;
-
-            try {
-              const otherUserRef = doc(db, 'profiles', otherUserId);
-              const otherUserSnap = await getDoc(otherUserRef);
-
-              if (otherUserSnap.exists()) {
-                const otherUserData = otherUserSnap.data();
-                
-                const messagesRef = collection(db, 'chat_sessions', docSnap.id, 'messages');
-                const messagesQuery = query(messagesRef, orderBy('timestamp', 'desc'));
-                
-                try {
-                  const messagesSnap = await getDocs(messagesQuery);
-                  const messageCount = messagesSnap.docs.length;
-
-                  expert_sessions.push({
-                    id: docSnap.id,
-                    clientId: otherUserId,
-                    clientName: otherUserData.name || 'Unknown',
-                    clientImage: ensureMediaUrl(otherUserData.avatarUrl),
-                    type: 'chat',
-                    status: 'active',
-                    duration: 0,
-                    cost: 0,
-                    rating: 0,
-                    scheduledAt: lastMessageAt || createdAt,
-                    completedAt: lastMessageAt
-                  });
-                } catch (msgErr) {
-                  console.log('[MySessions] No messages in user2 session yet');
-                  expert_sessions.push({
-                    id: docSnap.id,
-                    clientId: otherUserId,
-                    clientName: otherUserData.name || 'Unknown',
-                    clientImage: ensureMediaUrl(otherUserData.avatarUrl),
-                    type: 'chat',
-                    status: 'active',
-                    duration: 0,
-                    cost: 0,
-                    rating: 0,
-                    scheduledAt: createdAt,
-                    completedAt: lastMessageAt
-                  });
-                }
-              }
-            } catch (err) {
-              console.error('[MySessions] Error fetching user profile for user2:', err);
-            }
-          }
-        } catch (err) {
-          console.warn('[MySessions] Error fetching user2 sessions:', err);
-        }
-
-        // Sort by last message time (most recent first)
-        expert_sessions.sort((a, b) => {
-          const timeA = a.scheduledAt?.toDate?.() || new Date(a.scheduledAt || 0);
-          const timeB = b.scheduledAt?.toDate?.() || new Date(b.scheduledAt || 0);
-          return timeB.getTime() - timeA.getTime();
-        });
-
-        console.log('[MySessions] ✓ Loaded', expert_sessions.length, 'expert chat sessions');
-        setScheduledSessions(expert_sessions);
-        setIsLoading(false);
-      }, (error: any) => {
-        console.error('[MySessions] ✗ Expert listener error:', error);
-        setIsLoading(false);
-      });
-
-      unsubscribeRef.current = unsubscribe1;
-    } catch (error) {
-      console.error('[MySessions] Error loading expert sessions:', error);
-      setIsLoading(false);
-    }
-  };
 
   useFocusEffect(
     React.useCallback(() => {
-      console.log('[MySessions] Screen focused, loading data');
-      loadUserAndSessions();
+      const uid = auth.currentUser?.uid;
+      if (!uid) {
+        setIsLoading(false);
+        return;
+      }
+      let cancelled = false;
+      let version = 0;
+      const sides: Record<'a' | 'b', Map<string, any>> = { a: new Map(), b: new Map() };
+      const people = new Map<string, { name: string; avatar: string }>();
 
-      // Cleanup on unfocus
+      getDoc(doc(db, 'profiles', uid))
+        .then((s) => !cancelled && setMode(s.exists() ? viewModeOf(s.data()) : 'client'))
+        .catch(() => {});
+
+      const rebuild = async () => {
+        const mine = ++version;
+        const all = [...new Map([...sides.a, ...sides.b])];
+        const rows = await Promise.all(
+          all.map(async ([id, data]): Promise<ChatSession | null> => {
+            const otherUserId = data.user1Id === uid ? data.user2Id : data.user1Id;
+            if (!otherUserId) return null;
+            const messages = collection(db, 'chat_sessions', id, 'messages');
+            let who = people.get(otherUserId);
+            const [profileSnap, lastSnap, countSnap] = await Promise.all([
+              who ? Promise.resolve(null) : getDoc(doc(db, 'profiles', otherUserId)).catch(() => null),
+              getDocs(query(messages, orderBy('timestamp', 'desc'), limit(1))).catch(() => null),
+              getCountFromServer(messages).catch(() => null),
+            ]);
+            if (!who) {
+              const p = profileSnap?.data();
+              // Keep the chat even if the other person's profile is gone.
+              who = { name: p?.name || 'Unknown user', avatar: p?.avatarUrl ? ensureMediaUrl(p.avatarUrl) : '' };
+              people.set(otherUserId, who);
+            }
+            const last = lastSnap?.docs[0]?.data();
+            return {
+              id,
+              otherUserId,
+              otherUserName: who.name,
+              otherUserImage: who.avatar,
+              lastMessage: previewOf(last) || 'No messages yet',
+              lastMessageAt: last?.timestamp || data.lastMessageAt || data.createdAt,
+              messageCount: countSnap?.data().count ?? (last ? 1 : 0),
+            };
+          })
+        );
+        if (cancelled || mine !== version) return;
+        setSessions(
+          rows.filter((r): r is ChatSession => !!r).sort((x, y) => toMillis(y.lastMessageAt) - toMillis(x.lastMessageAt))
+        );
+        setIsLoading(false);
+      };
+
+      const listen = (side: 'a' | 'b', field: 'user1Id' | 'user2Id') =>
+        onSnapshot(
+          query(collection(db, 'chat_sessions'), where(field, '==', uid)),
+          (snap) => {
+            sides[side] = new Map(snap.docs.map((d) => [d.id, d.data()]));
+            rebuild();
+          },
+          (error) => {
+            console.error('[MySessions] Listener error:', error);
+            setIsLoading(false);
+          }
+        );
+      const stops = [listen('a', 'user1Id'), listen('b', 'user2Id')];
       return () => {
-        if (unsubscribeRef.current) {
-          console.log('[MySessions] Unsubscribing from listener');
-          unsubscribeRef.current();
-          unsubscribeRef.current = null;
-        }
+        cancelled = true;
+        stops.forEach((s) => s());
       };
     }, [])
   );
 
   const formatTime = (timestamp: any) => {
-    if (!timestamp) return '';
-    try {
-      const date = timestamp.toDate?.() || new Date(timestamp);
-      const now = new Date();
-      const diffMs = now.getTime() - date.getTime();
-      const diffMins = Math.floor(diffMs / 60000);
-
-      if (diffMins < 1) return 'now';
-      if (diffMins < 60) return `${diffMins}m ago`;
-      if (diffMins < 1440) return `${Math.floor(diffMins / 60)}h ago`;
-      return `${Math.floor(diffMins / 1440)}d ago`;
-    } catch {
-      return '';
-    }
-  };
-
-  const formatDate = (timestamp: any) => {
-    if (!timestamp) return '';
-    try {
-      const date = timestamp.toDate?.() || new Date(timestamp);
-      return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } catch {
-      return '';
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return tc('#059669');
-      case 'active':
-        return tc('#2563EB');
-      case 'scheduled':
-        return tc('#F59E0B');
-      case 'cancelled':
-        return tc('#DC2626');
-      default:
-        return tc('#6B7280');
-    }
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return '✓';
-      case 'active':
-        return '●';
-      case 'scheduled':
-        return '⏱';
-      case 'cancelled':
-        return '✗';
-      default:
-        return '○';
-    }
+    const ms = toMillis(timestamp);
+    if (!ms) return '';
+    const diffMins = Math.floor((Date.now() - ms) / 60000);
+    if (diffMins < 1) return 'now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffMins < 1440) return `${Math.floor(diffMins / 60)}h ago`;
+    return `${Math.floor(diffMins / 1440)}d ago`;
   };
 
   const openChat = (session: ChatSession) => {
@@ -468,156 +139,81 @@ export default function MySessionsScreen() {
       params: {
         expertId: session.otherUserId,
         expertName: session.otherUserName,
-        expertImage: session.otherUserImage || ''
-      }
+        expertImage: session.otherUserImage || '',
+      },
     });
   };
 
-  if (isLoading) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <PageBackground />
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={tc("#2563EB")} />
-          <Text style={styles.loadingText}>Loading sessions...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const isExpert = mode === 'expert';
 
-  // Render expert sessions view
-  if (userProfile?.userType === 'expert') {
-    return (
-      <SafeAreaView style={styles.container}>
-        <PageBackground />
-        <GradientHeader style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()}>
-            <ArrowLeft size={24} color={tc("#FFFFFF")} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>My Sessions</Text>
-          <View style={styles.headerSpacer} />
-        </GradientHeader>
-
-        <ScrollView showsVerticalScrollIndicator={false}>
-          {scheduledSessions.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Clock size={48} color={tc("#D1D5DB")} />
-              <Text style={styles.emptyText}>No sessions yet</Text>
-              <Text style={styles.emptySubtext}>Your scheduled sessions will appear here</Text>
-            </View>
-          ) : (
-            <View style={styles.sessionsContainer}>
-              {scheduledSessions.map((session) => (
-                <View key={session.id} style={styles.expertSessionCard}>
-                  <View style={styles.sessionHeader}>
-                    <Avatar uri={session.clientImage} name={session.clientName} style={styles.clientAvatar} />
-                    
-                    <View style={styles.clientInfo}>
-                      <View style={styles.clientNameRow}>
-                        <Text style={styles.clientName}>{session.clientName}</Text>
-                        <View style={[styles.statusBadge, { backgroundColor: getStatusColor(session.status) }]}>
-                          <Text style={styles.statusText}>{getStatusIcon(session.status)} {session.status}</Text>
-                        </View>
-                      </View>
-                      <Text style={styles.sessionType}>
-                        {session.type === 'chat' ? '💬 Chat' : '📞 Call'} • {session.duration} min
-                      </Text>
-                      <Text style={styles.sessionDate}>{formatDate(session.scheduledAt)}</Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.sessionDetails}>
-                    <View style={styles.detailItem}>
-                      <DollarSign size={16} color={tc("#059669")} />
-                      <Text style={styles.detailLabel}>Earnings</Text>
-                      <Text style={styles.detailValue}>₹{session.cost}</Text>
-                    </View>
-                    
-                    {session.rating && (
-                      <View style={styles.detailItem}>
-                        <Star size={16} color={tc("#F59E0B")} />
-                        <Text style={styles.detailLabel}>Rating</Text>
-                        <Text style={styles.detailValue}>{session.rating.toFixed(1)}</Text>
-                      </View>
-                    )}
-                    
-                    <View style={styles.detailItem}>
-                      <Clock size={16} color={tc("#2563EB")} />
-                      <Text style={styles.detailLabel}>Duration</Text>
-                      <Text style={styles.detailValue}>{session.duration} min</Text>
-                    </View>
-                  </View>
-
-                  {session.status === 'active' && (
-                    <TouchableOpacity style={styles.joinButton}>
-                      <Phone size={16} color={tc("#FFFFFF")} />
-                      <Text style={styles.joinButtonText}>Continue Session</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              ))}
-            </View>
-          )}
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
-
-  // Render client chat sessions view
   return (
     <SafeAreaView style={styles.container}>
       <PageBackground />
       <GradientHeader style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
+        <TouchableOpacity onPress={() => router.back()} accessibilityLabel="Back">
           <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Messages</Text>
+        <Text style={styles.headerTitle}>My Sessions</Text>
         <View style={styles.headerSpacer} />
       </GradientHeader>
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {sessions.length === 0 ? (
-          <View style={styles.emptyState}>
-            <MessageCircle size={48} color={tc("#D1D5DB")} />
-            <Text style={styles.emptyText}>No active chats</Text>
-            <Text style={styles.emptySubtext}>Start a conversation with an expert</Text>
-          </View>
-        ) : (
-          sessions.map((session) => (
-            <TouchableOpacity
-              key={session.id}
-              style={styles.sessionCard}
-              onPress={() => openChat(session)}
-            >
-              <Avatar uri={session.otherUserImage} name={session.otherUserName} style={styles.avatar} />
-              
-              <View style={styles.sessionInfo}>
-                <View style={styles.userNameRow}>
-                  <Text style={styles.userName}>{session.otherUserName}</Text>
-                  <Text style={styles.messageCount}>
-                    {session.messageCount || 0} msg{session.messageCount !== 1 ? 's' : ''}
+      {isLoading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={tc("#2563EB")} />
+          <Text style={styles.loadingText}>Loading sessions...</Text>
+        </View>
+      ) : (
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.listContent}>
+          {sessions.length === 0 ? (
+            <View style={styles.emptyState}>
+              <MessageCircle size={48} color={tc("#D1D5DB")} />
+              <Text style={styles.emptyText}>No sessions yet</Text>
+              <Text style={styles.emptySubtext}>
+                {isExpert ? 'Chats with your clients will appear here.' : 'Start a conversation with an expert.'}
+              </Text>
+            </View>
+          ) : (
+            sessions.map((session) => (
+              <TouchableOpacity
+                key={session.id}
+                style={styles.sessionCard}
+                onPress={() => openChat(session)}
+                accessibilityRole="button"
+                accessibilityLabel={`Open chat with ${session.otherUserName}`}
+              >
+                <Avatar uri={session.otherUserImage} name={session.otherUserName} style={styles.avatar} />
+
+                <View style={styles.sessionInfo}>
+                  <View style={styles.userNameRow}>
+                    <Text style={styles.userName} numberOfLines={1}>
+                      {session.otherUserName}
+                    </Text>
+                    <Text style={styles.messageCount}>
+                      {session.messageCount} msg{session.messageCount !== 1 ? 's' : ''}
+                    </Text>
+                  </View>
+                  <Text style={styles.lastMessage} numberOfLines={1}>
+                    {session.lastMessage}
+                  </Text>
+                  <Text style={styles.chatStatus}>
+                    {session.messageCount === 0 ? '📋 New chat' : isExpert ? '💬 Client chat' : '💬 Active chat'}
                   </Text>
                 </View>
-                <Text style={styles.lastMessage} numberOfLines={1}>
-                  {session.lastMessage || 'No messages yet'}
-                </Text>
-                <Text style={styles.chatStatus}>
-                  {session.messageCount === 0 ? '📋 New Chat' : '💬 Active Chat'}
-                </Text>
-              </View>
 
-              <View style={styles.timeInfo}>
-                <Text style={styles.timeText}>{formatTime(session.lastMessageAt)}</Text>
-              </View>
-            </TouchableOpacity>
-          ))
-        )}
-      </ScrollView>
+                <View style={styles.timeInfo}>
+                  <Text style={styles.timeText}>{formatTime(session.lastMessageAt)}</Text>
+                </View>
+              </TouchableOpacity>
+            ))
+          )}
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
 
 const styles = themedStyles({
+  listContent: { paddingTop: 16, paddingBottom: 32 },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC'
@@ -778,8 +374,11 @@ const styles = themedStyles({
     paddingHorizontal: 16,
     paddingVertical: 12,
     backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB'
+    marginHorizontal: 16,
+    marginBottom: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
   },
   avatar: {
     width: 56,

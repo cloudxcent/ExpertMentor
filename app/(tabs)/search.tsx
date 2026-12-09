@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, SafeAr
 import { Search, SlidersHorizontal, Star, Clock, Phone, MessageCircle, ChevronDown } from 'lucide-react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { db, auth } from '../../config/firebase';
-import { collection, query, where, orderBy, getDocs } from 'firebase/firestore';
+import { collection, query, where, orderBy, getDocs, onSnapshot } from 'firebase/firestore';
 import GradientHeader from '../../components/GradientHeader';
 import PageBackground from '../../components/PageBackground';
 import ExpertFilterSheet from '../../components/search/ExpertFilterSheet';
@@ -17,6 +17,8 @@ import {
 } from '../../utils/expertFilters';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 import Avatar from '../../components/Avatar';
+import { useViewMode } from '../../utils/useViewMode';
+import { switchMode } from '../../utils/userMode';
 
 interface Expert {
   id: string;
@@ -103,6 +105,7 @@ const allExperts: Expert[] = [
 
 export default function SearchScreen() {
   useThemeRefresh();
+  const { mode: viewMode, dualRole } = useViewMode();
   // Home's global search bar opens this tab with ?q=...
   const { q } = useLocalSearchParams<{ q?: string }>();
   const [searchQuery, setSearchQuery] = useState(typeof q === 'string' ? q : '');
@@ -139,6 +142,19 @@ export default function SearchScreen() {
     };
 
     getUserId();
+
+    // Reload when any expert profile changes (e.g. goes online/offline), so the
+    // list never shows a stale status.
+    let first = true;
+    const stop = onSnapshot(
+      query(collection(db, 'profiles'), where('userType', '==', 'expert')),
+      () => {
+        if (first) { first = false; return; } // initial load is done above
+        loadExperts();
+      },
+      (error) => console.error('[Search] Live expert updates failed:', error)
+    );
+    return stop;
   }, []);
 
   const cleanupSelfExpertEntries = async (userId: string) => {
@@ -156,7 +172,6 @@ export default function SearchScreen() {
 
   const loadExperts = async () => {
     try {
-      setIsLoading(true);
       
       // Get current user ID if not already set
       let userId = currentUserId;
@@ -308,6 +323,42 @@ export default function SearchScreen() {
     </TouchableOpacity>
   );
 
+  // Expert search is an Advice-mode feature; experts only land here via an old link or Back.
+  if (viewMode === 'expert') {
+    return (
+      <SafeAreaView style={styles.container}>
+        <PageBackground />
+        <View style={styles.modeGate}>
+          <Search size={44} color={tc('#94A3B8')} />
+          <Text style={styles.modeGateTitle}>Finding experts is part of Advice mode</Text>
+          <Text style={styles.modeGateText}>
+            {dualRole
+              ? 'Switch to Advice mode to search and book other experts.'
+              : 'You’re signed in as an expert. Your clients, sessions and earnings are on your dashboard.'}
+          </Text>
+          {dualRole ? (
+            <TouchableOpacity
+              style={styles.modeGateButton}
+              onPress={async () => {
+                try {
+                  await switchMode('client');
+                } catch (e) {
+                  Alert.alert('Couldn’t switch', 'Please try again.');
+                }
+              }}
+            >
+              <Text style={styles.modeGateButtonText}>Switch to Advice mode</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity style={styles.modeGateButton} onPress={() => router.replace('/(tabs)')}>
+              <Text style={styles.modeGateButtonText}>Go to dashboard</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       <PageBackground />
@@ -437,6 +488,11 @@ export default function SearchScreen() {
 }
 
 const styles = themedStyles({
+  modeGate: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: 10 },
+  modeGateTitle: { fontSize: 18, fontWeight: '700', color: '#0F172A', textAlign: 'center', marginTop: 8 },
+  modeGateText: { fontSize: 14, lineHeight: 21, color: '#64748B', textAlign: 'center' },
+  modeGateButton: { marginTop: 12, backgroundColor: '#2563EB', borderRadius: 12, paddingHorizontal: 22, paddingVertical: 12 },
+  modeGateButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
@@ -445,7 +501,7 @@ const styles = themedStyles({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     paddingVertical: 16,
     backgroundColor: 'transparent',
     borderBottomWidth: 0,
@@ -500,7 +556,7 @@ const styles = themedStyles({
     justifyContent: 'center',
   },
   searchContainer: {
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     paddingVertical: 16,
     backgroundColor: 'transparent',
     borderBottomWidth: 0,

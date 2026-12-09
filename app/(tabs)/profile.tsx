@@ -393,7 +393,7 @@ export default function ProfileScreen() {
           <MenuItem
             icon={<MessageCircle size={20} color={tc("#6B7280")} />}
             title="My Sessions"
-            subtitle={`${stats.totalSessions} completed`}
+            subtitle={`${stats.totalSessions} conversation${stats.totalSessions === 1 ? "" : "s"}`}
             onPress={() => router.push('/my-sessions')}
           />
           <MenuItem
@@ -507,7 +507,7 @@ const styles = themedStyles({
   profileHeader: {
     alignItems: 'center',
     paddingVertical: 32,
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     position: 'relative',
   },
   profileInfo: {
@@ -575,7 +575,7 @@ const styles = themedStyles({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    marginHorizontal: 24,
+    marginHorizontal: 16,
     marginBottom: 16,
     padding: 16,
     borderRadius: 16,
@@ -600,7 +600,7 @@ const styles = themedStyles({
   roleSubtitle: { fontSize: 13, fontFamily: 'Inter-Regular', color: '#6B7280', marginTop: 2, lineHeight: 18 },
   statsContainer: {
     flexDirection: 'row',
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     marginTop: -20,
     marginBottom: 32,
     gap: 12,
@@ -630,7 +630,7 @@ const styles = themedStyles({
     marginTop: 4,
   },
   menuSection: {
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     marginBottom: 32,
   },
   sectionTitle: {
@@ -685,7 +685,7 @@ const styles = themedStyles({
     fontFamily: 'Inter-Regular',
   },
   logoutSection: {
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     marginBottom: 32,
   },
   logoutLoading: {

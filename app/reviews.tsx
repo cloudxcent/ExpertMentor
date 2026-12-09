@@ -178,7 +178,7 @@ const styles = themedStyles({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     paddingVertical: 16,
     backgroundColor: 'transparent',
     borderBottomWidth: 0,
@@ -227,7 +227,7 @@ const styles = themedStyles({
     color: '#6B7280',
   },
   section: {
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     paddingBottom: 24,
   },
   sectionTitle: {

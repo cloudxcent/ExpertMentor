@@ -9,6 +9,9 @@ import { api } from '../../utils/api';
 import ReviewModal from '../../components/ReviewModal';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 import Avatar from '../../components/Avatar';
+import { useViewMode } from '../../utils/useViewMode';
+import { useIsOnline } from '../../utils/usePresence';
+import { switchMode } from '../../utils/userMode';
 
 interface Expert {
   id: string;
@@ -37,7 +40,10 @@ interface Review {
 
 export default function ExpertDetailScreen() {
   useThemeRefresh();
+  const { mode: viewMode, dualRole } = useViewMode();
   const { expertId } = useLocalSearchParams();
+  const isOwnProfile = !!auth.currentUser && auth.currentUser.uid === expertId;
+  const liveOnline = useIsOnline(typeof expertId === 'string' ? expertId : undefined);
   const [expert, setExpert] = useState<Expert | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -323,7 +329,7 @@ export default function ExpertDetailScreen() {
           <View style={styles.profileSection}>
             <View style={styles.imageContainer}>
               <Avatar uri={expert.avatarUrl} name={expert.name} style={styles.profileImage} />
-              {expert.isOnline && (
+              {liveOnline && (
                 <View style={styles.onlineBadge}>
                   <View style={styles.onlineDot} />
                   <Text style={styles.onlineText}>Online</Text>
@@ -464,6 +470,36 @@ export default function ExpertDetailScreen() {
           </View>
         </ScrollView>
 
+        {isOwnProfile ? (
+          // An expert previewing their own public profile.
+          <View style={styles.footer}>
+            <View style={styles.footerNote}>
+              <Text style={styles.footerNoteTitle}>This is how clients see your profile</Text>
+            </View>
+            <TouchableOpacity style={styles.callButton} onPress={() => router.push('/profile-edit')}>
+              <User size={20} color={tc("#FFFFFF")} />
+              <Text style={styles.callButtonText}>Edit profile</Text>
+            </TouchableOpacity>
+          </View>
+        ) : viewMode === 'expert' ? (
+          // Booking, chatting and rating are Advice-mode actions.
+          <View style={styles.footer}>
+            <View style={styles.footerNote}>
+              <Text style={styles.footerNoteTitle}>You’re in Expert mode</Text>
+              <Text style={styles.footerNoteText}>
+                {dualRole ? 'Switch to Advice mode to chat with or call this expert.' : 'Only clients can book sessions with experts.'}
+              </Text>
+            </View>
+            {dualRole && (
+              <TouchableOpacity
+                style={styles.callButton}
+                onPress={() => switchMode('client').catch(() => Alert.alert('Couldn’t switch', 'Please try again.'))}
+              >
+                <Text style={styles.callButtonText}>Switch</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ) : (
         <View style={styles.footer}>
           <TouchableOpacity
             style={[styles.footerButton, styles.rateButton]}
@@ -489,6 +525,7 @@ export default function ExpertDetailScreen() {
             <Text style={styles.callButtonText}>Call Now</Text>
           </TouchableOpacity>
         </View>
+        )}
 
         <ReviewModal
           visible={showReviewModal}
@@ -712,6 +749,9 @@ const styles = themedStyles({
     color: '#6B7280',
     marginLeft: 2,
   },
+  footerNote: { flex: 1, justifyContent: 'center' },
+  footerNoteTitle: { fontSize: 14, fontWeight: '600', color: '#0F172A' },
+  footerNoteText: { fontSize: 12.5, color: '#64748B', marginTop: 2, lineHeight: 17 },
   footer: {
     flexDirection: 'row',
     padding: 16,

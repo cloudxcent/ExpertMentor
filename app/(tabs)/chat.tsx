@@ -9,6 +9,12 @@ import GradientHeader from '../../components/GradientHeader';
 import PageBackground from '../../components/PageBackground';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 import Avatar from '../../components/Avatar';
+import { useIsOnline } from '../../utils/usePresence';
+
+/** Green dot that follows the other person's live online status. */
+function LiveOnlineDot({ userId, initial, style }: { userId: string; initial: boolean; style: any }) {
+  return useIsOnline(userId, initial) ? <View style={style} /> : null;
+}
 
 type Preview = { kind: 'text' | 'photo' | 'file'; text: string };
 
@@ -213,7 +219,7 @@ export default function ChatTabScreen() {
       >
         <View>
           <Avatar uri={session.otherUserImage} name={session.otherUserName} style={styles.avatar} />
-          {session.isOnline ? <View style={styles.onlineDot} /> : null}
+          <LiveOnlineDot userId={session.otherUserId} initial={!!session.isOnline} style={styles.onlineDot} />
         </View>
 
         <View style={[styles.rowBody, !last && styles.rowDivider]}>
@@ -338,7 +344,7 @@ const styles = themedStyles({
     backgroundColor: '#F8FAFC',
   },
   header: {
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     paddingVertical: 16,
     backgroundColor: 'transparent',
     borderBottomWidth: 0,

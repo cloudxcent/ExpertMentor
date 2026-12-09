@@ -22,13 +22,20 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Appearance, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { onAuthStateChanged } from 'firebase/auth';
+import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { auth, db } from '../config/firebase';
 import { FONTS } from '../constants/Typography';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ColorScheme = 'light' | 'dark';
 export type ColorRole = 'fg' | 'bg' | 'border';
 
-const STORAGE_KEY = 'app_theme_preference';
+/** Old device-wide key: one choice for everyone who used the phone. No longer used. */
+const LEGACY_STORAGE_KEY = 'app_theme_preference';
+/** Per-account cache of the choice, so it applies instantly before the profile loads. */
+const storageKey = (uid: string) => `app_theme_preference:${uid}`;
+const isPreference = (v: unknown): v is ThemePreference => v === 'light' || v === 'dark' || v === 'system';
 
 /** Dark-mode surfaces. */
 export const DARK = {
@@ -308,29 +315,52 @@ const ThemeContext = createContext<ThemeContextValue>({
 export const useTheme = () => useContext(ThemeContext);
 
 /**
- * Loads the saved preference before showing the app (no light flash), and
- * follows the phone's setting when the preference is "system".
+ * The theme is a per-account setting: saved on the user's profile (so it follows
+ * them to other devices) and cached per account on this device. Signed out, or
+ * for an account that never chose, the app follows the phone's setting.
+ * Waits for the saved choice before showing the app (no light flash).
  */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [pref, setPref] = useState<ThemePreference>(preference);
   const current = useThemeRefresh();
 
+  const apply = (p: ThemePreference) => {
+    preference = p;
+    setPref(p);
+    update();
+  };
+
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((saved) => {
-        if (saved === 'light' || saved === 'dark' || saved === 'system') {
-          preference = saved;
-          setPref(saved);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        update();
+    AsyncStorage.removeItem(LEGACY_STORAGE_KEY).catch(() => {});
+    let latest = 0;
+    const stopAuth = onAuthStateChanged(auth, async (user) => {
+      const mine = ++latest;
+      if (!user) {
+        apply('system');
         setReady(true);
-      });
+        return;
+      }
+      // 1) Instant: this account's cached choice on this device.
+      const cached = await AsyncStorage.getItem(storageKey(user.uid)).catch(() => null);
+      if (mine !== latest) return;
+      apply(isPreference(cached) ? cached : 'system');
+      setReady(true);
+      // 2) Authoritative: the choice saved on the profile (may come from another device).
+      try {
+        const saved = (await getDoc(doc(db, 'profiles', user.uid))).data()?.themePreference;
+        if (mine !== latest || !isPreference(saved)) return;
+        apply(saved);
+        AsyncStorage.setItem(storageKey(user.uid), saved).catch(() => {});
+      } catch {
+        // Offline: keep the cached choice.
+      }
+    });
     const sub = Appearance.addChangeListener(update);
-    return () => sub.remove();
+    return () => {
+      stopAuth();
+      sub.remove();
+    };
   }, []);
 
   const value = useMemo<ThemeContextValue>(
@@ -338,10 +368,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       scheme: current,
       preference: pref,
       setPreference: (p) => {
-        preference = p;
-        setPref(p);
-        update();
-        AsyncStorage.setItem(STORAGE_KEY, p).catch(() => {});
+        apply(p);
+        const uid = auth.currentUser?.uid;
+        if (!uid) return; // signed out: applies for now, saved for no one
+        AsyncStorage.setItem(storageKey(uid), p).catch(() => {});
+        updateDoc(doc(db, 'profiles', uid), { themePreference: p }).catch((e) =>
+          console.warn('[Theme] Could not save preference to profile:', e)
+        );
       },
     }),
     [current, pref]

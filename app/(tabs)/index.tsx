@@ -23,6 +23,10 @@ import CompleteProfileBanner from '../../components/home/CompleteProfileBanner';
 import { isDualRole, Mode, viewModeOf } from '../../utils/userMode';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 import Avatar from '../../components/Avatar';
+import OnlineToggle from '../../components/expert/OnlineToggle';
+import WaitingClients from '../../components/expert/WaitingClients';
+import { formatCurrency } from '../../utils/pricing';
+import { SPACING } from '../../constants/Spacing';
 
 interface UserProfile {
   id: string;
@@ -39,6 +43,10 @@ interface UserProfile {
   callRate?: number;
   totalSessions?: number;
   averageRating?: number;
+  /** Real money earned from sessions (expert share), kept up to date by billing. */
+  totalEarnings?: number;
+  /** Earnings not yet withdrawn. */
+  walletBalance?: number;
 }
 
 interface Expert {
@@ -163,8 +171,9 @@ export default function HomeScreen() {
     }, [])
   );
 
+  // Experts never see the expert listings, so only load them in Advice mode.
   useEffect(() => {
-    loadUserProfile();
+    if (!userProfile || viewMode === 'expert') return;
     loadExperts();
 
     // Set up real-time listener for experts (simple query without orderBy)
@@ -184,6 +193,10 @@ export default function HomeScreen() {
     return () => {
       unsubscribe();
     };
+  }, [!!userProfile, viewMode]);
+
+  useEffect(() => {
+    loadUserProfile();
   }, []);
 
   const loadUserProfile = async () => {
@@ -211,6 +224,8 @@ export default function HomeScreen() {
             callRate: profileData.callRate,
             totalSessions: profileData.totalSessions,
             averageRating: profileData.averageRating,
+            totalEarnings: Number(profileData.totalEarnings) || 0,
+            walletBalance: Number(profileData.walletBalance) || 0,
           });
           console.log('[Home] ✓ User profile loaded from Firestore:', profileData.name);
         } else {
@@ -387,21 +402,31 @@ export default function HomeScreen() {
               )}
             </TouchableOpacity>
           </View>
-          <View style={styles.searchWrap}>
-            {searchBar}
-          </View>
+          {/* No expert search or categories here: those belong to Advice mode. */}
         </GradientHeader>
         <OfferPopup offer={popupOffer} onClose={() => setPopupOffer(null)} />
 
-        <ScrollView style={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        {needsProfile && !isSearching && <CompleteProfileBanner profile={userProfile} />}
-          {isSearching && renderExpertsSection()}
+        <ScrollView
+          style={styles.content}
+          contentContainerStyle={styles.contentInner}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {needsProfile && <CompleteProfileBanner profile={userProfile} />}
+          <OnlineToggle />
+          {/* Real figures from the profile, updated by billing after each paid session. */}
           <View style={styles.statsContainer}>
-            <View style={styles.statCard}>
+            <TouchableOpacity
+              style={styles.statCard}
+              onPress={() => router.push('/wallet')}
+              accessibilityRole="button"
+              accessibilityLabel={`Total earnings ${formatCurrency(userProfile.totalEarnings || 0)}, open wallet`}
+            >
               <DollarSign size={24} color={tc("#059669")} />
-              <Text style={styles.statNumber}>₹{((userProfile.totalSessions || 0) * 500).toLocaleString()}</Text>
+              <Text style={styles.statNumber}>{formatCurrency(userProfile.totalEarnings || 0)}</Text>
               <Text style={styles.statLabel}>Total Earnings</Text>
-            </View>
+              <Text style={styles.statHint}>{formatCurrency(userProfile.walletBalance || 0)} in wallet</Text>
+            </TouchableOpacity>
             <View style={styles.statCard}>
               <Users size={24} color={tc("#2563EB")} />
               <Text style={styles.statNumber}>{userProfile.totalSessions || 0}</Text>
@@ -409,14 +434,45 @@ export default function HomeScreen() {
             </View>
             <View style={styles.statCard}>
               <Star size={24} color={tc("#F59E0B")} />
-              <Text style={styles.statNumber}>{userProfile.averageRating || 0}</Text>
+              <Text style={styles.statNumber}>
+                {userProfile.averageRating ? Number(userProfile.averageRating).toFixed(1) : 'New'}
+              </Text>
               <Text style={styles.statLabel}>Rating</Text>
+            </View>
+          </View>
+
+          <WaitingClients />
+
+          {/* Quick actions as one 2x2 grid */}
+          <View style={styles.quickGrid}>
+            <View style={styles.quickActions}>
+              <TouchableOpacity style={styles.actionButton} onPress={() => router.push('/(tabs)/chat')}>
+                <MessageCircle size={20} color={tc("#2563EB")} />
+                <Text style={styles.actionButtonText}>View Chats</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.actionButton} onPress={() => router.push('/my-sessions')}>
+                <Clock size={20} color={tc("#059669")} />
+                <Text style={styles.actionButtonText}>My Sessions</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.quickActions}>
+              <TouchableOpacity style={styles.actionButton} onPress={() => router.push('/wallet')}>
+                <DollarSign size={20} color={tc("#F59E0B")} />
+                <Text style={styles.actionButtonText}>Wallet</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.actionButton} onPress={() => router.push('/analytics')}>
+                <TrendingUp size={20} color={tc("#7C3AED")} />
+                <Text style={styles.actionButtonText}>Analytics</Text>
+              </TouchableOpacity>
             </View>
           </View>
 
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Your Services</Text>
+              <TouchableOpacity onPress={() => router.push('/expert-pricing')} hitSlop={8}>
+                <Text style={styles.seeAllText}>Edit</Text>
+              </TouchableOpacity>
             </View>
             <View style={styles.servicesCard}>
               <View style={styles.serviceRow}>
@@ -434,100 +490,6 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          <View style={styles.quickActions}>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={() => router.push('/(tabs)/chat')}
-            >
-              <MessageCircle size={20} color={tc("#2563EB")} />
-              <Text style={styles.actionButtonText}>View Chats</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={() => router.push('/my-sessions')}
-            >
-              <Clock size={20} color={tc("#059669")} />
-              <Text style={styles.actionButtonText}>My Sessions</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.quickActions}>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={() => router.push('/wallet')}
-            >
-              <DollarSign size={20} color={tc("#F59E0B")} />
-              <Text style={styles.actionButtonText}>Wallet</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={() => router.push('/analytics')}
-            >
-              <TrendingUp size={20} color={tc("#7C3AED")} />
-              <Text style={styles.actionButtonText}>Analytics</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.trustSection}>
-            <View style={styles.trustItem}>
-              <View style={styles.trustIconContainer}>
-                <Shield size={24} color={tc("#10B981")} />
-              </View>
-              <Text style={styles.trustText}>Verified{'\n'}Expert</Text>
-            </View>
-            <View style={styles.trustItem}>
-              <View style={styles.trustIconContainer}>
-                <Lock size={24} color={tc("#2563EB")} />
-              </View>
-              <Text style={styles.trustText}>Secure{'\n'}Payments</Text>
-            </View>
-            <View style={styles.trustItem}>
-              <View style={styles.trustIconContainer}>
-                <Eye size={24} color={tc("#8B5CF6")} />
-              </View>
-              <Text style={styles.trustText}>Private &{'\n'}Confidential</Text>
-            </View>
-          </View>
-
-          <View style={styles.newsSection}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.newsHeader}>
-              <Newspaper size={20} color={tc("#1F2937")} />
-              <Text style={styles.sectionTitle}>askXpert in News</Text>
-            </View>
-          </View>            <View style={styles.newsContainer}>
-            <TouchableOpacity style={styles.newsCard}>
-              <Image
-                source={{ uri: 'https://images.pexels.com/photos/3183197/pexels-photo-3183197.jpeg?auto=compress&cs=tinysrgb&w=400' }}
-                style={styles.newsImage}
-              />
-              <View style={styles.newsContent}>
-                <Text style={styles.newsTitle}>askXpert Raises $10M in Series A Funding</Text>
-                <Text style={styles.newsDate}>TechCrunch • 2 days ago</Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.newsCard}>
-              <Image
-                source={{ uri: 'https://images.pexels.com/photos/3184291/pexels-photo-3184291.jpeg?auto=compress&cs=tinysrgb&w=400' }}
-                style={styles.newsImage}
-              />
-              <View style={styles.newsContent}>
-                <Text style={styles.newsTitle}>How askXpert is Revolutionizing Professional Consulting</Text>
-                <Text style={styles.newsDate}>Forbes • 5 days ago</Text>
-              </View>
-            </TouchableOpacity>              <TouchableOpacity style={styles.newsCard}>
-                <Image
-                  source={{ uri: 'https://images.pexels.com/photos/3184360/pexels-photo-3184360.jpeg?auto=compress&cs=tinysrgb&w=400' }}
-                  style={styles.newsImage}
-                />
-                <View style={styles.newsContent}>
-                  <Text style={styles.newsTitle}>Top 10 Apps Connecting You with Industry Experts</Text>
-                  <Text style={styles.newsDate}>Business Insider • 1 week ago</Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-          </View>
         </ScrollView>
       </SafeAreaView>
     );
@@ -561,7 +523,12 @@ export default function HomeScreen() {
       </GradientHeader>
       <OfferPopup offer={popupOffer} onClose={() => setPopupOffer(null)} />
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView
+          style={styles.content}
+          contentContainerStyle={styles.contentInner}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
         {needsProfile && !isSearching && <CompleteProfileBanner profile={userProfile} />}
         {isSearching && renderExpertsSection()}
         {!isSearching && (
@@ -607,49 +574,6 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        <View style={styles.newsSection}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.newsHeader}>
-              <Newspaper size={20} color={tc("#1F2937")} />
-              <Text style={styles.sectionTitle}>askXpert in News</Text>
-            </View>
-          </View>
-
-          <View style={styles.newsContainer}>
-            <TouchableOpacity style={styles.newsCard}>
-              <Image
-                source={{ uri: 'https://images.pexels.com/photos/3183197/pexels-photo-3183197.jpeg?auto=compress&cs=tinysrgb&w=400' }}
-                style={styles.newsImage}
-              />
-              <View style={styles.newsContent}>
-                <Text style={styles.newsTitle}>askXpert Raises $10M in Series A Funding</Text>
-                <Text style={styles.newsDate}>TechCrunch • 2 days ago</Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.newsCard}>
-              <Image
-                source={{ uri: 'https://images.pexels.com/photos/3184291/pexels-photo-3184291.jpeg?auto=compress&cs=tinysrgb&w=400' }}
-                style={styles.newsImage}
-              />
-              <View style={styles.newsContent}>
-                <Text style={styles.newsTitle}>How askXpert is Revolutionizing Professional Consulting</Text>
-                <Text style={styles.newsDate}>Forbes • 5 days ago</Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.newsCard}>
-              <Image
-                source={{ uri: 'https://images.pexels.com/photos/3184360/pexels-photo-3184360.jpeg?auto=compress&cs=tinysrgb&w=400' }}
-                style={styles.newsImage}
-              />
-              <View style={styles.newsContent}>
-                <Text style={styles.newsTitle}>Top 10 Apps Connecting You with Industry Experts</Text>
-                <Text style={styles.newsDate}>Business Insider • 1 week ago</Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-        </View>
 
         <View style={styles.quickActions}>
           <TouchableOpacity
@@ -673,6 +597,14 @@ export default function HomeScreen() {
 }
 
 const styles = themedStyles({
+  // All sections sit in one column: same side margins, same gap between them.
+  contentInner: {
+    paddingHorizontal: SPACING.page,
+    paddingTop: SPACING.section,
+    paddingBottom: SPACING.section * 2,
+    gap: SPACING.section,
+  },
+  quickGrid: { gap: SPACING.item },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
@@ -684,7 +616,7 @@ const styles = themedStyles({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     paddingTop: 16,
   },
   greeting: {
@@ -699,7 +631,7 @@ const styles = themedStyles({
     marginTop: 4,
   },
   searchWrap: {
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
   },
   bellBadge: {
     position: 'absolute',
@@ -730,7 +662,6 @@ const styles = themedStyles({
   },
   content: {
     flex: 1,
-    marginTop: -12,
   },
   loadingContainer: {
     flex: 1,
@@ -744,9 +675,7 @@ const styles = themedStyles({
   },
   statsContainer: {
     flexDirection: 'row',
-    paddingHorizontal: 24,
-    marginBottom: 32,
-    gap: 12,
+    gap: SPACING.item,
   },
   statCard: {
     flex: 1,
@@ -766,6 +695,12 @@ const styles = themedStyles({
     color: '#1F2937',
     marginTop: 8,
   },
+  statHint: {
+    fontSize: 11,
+    color: '#059669',
+    marginTop: 2,
+    textAlign: 'center',
+  },
   statLabel: {
     fontSize: 12,
     fontFamily: 'Inter-Regular',
@@ -773,8 +708,6 @@ const styles = themedStyles({
     marginTop: 4,
   },
   section: {
-    paddingHorizontal: 24,
-    marginBottom: 32,
   },
   emptyState: {
     padding: 40,
@@ -793,7 +726,6 @@ const styles = themedStyles({
     color: '#9CA3AF',
   },
   resultsSection: {
-    paddingTop: 28,
   },
   resultsMeta: {
     fontSize: 13,
@@ -805,7 +737,7 @@ const styles = themedStyles({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: SPACING.title,
   },
   sectionTitle: {
     fontSize: 20,
@@ -839,7 +771,7 @@ const styles = themedStyles({
     color: '#374151',
   },
   expertsContainer: {
-    gap: 12,
+    gap: SPACING.item,
   },
   expertCard: {
     backgroundColor: '#FFFFFF',
@@ -943,9 +875,7 @@ const styles = themedStyles({
   },
   quickActions: {
     flexDirection: 'row',
-    paddingHorizontal: 24,
-    marginBottom: 16,
-    gap: 12,
+    gap: SPACING.item,
   },
   actionButton: {
     flex: 1,
@@ -970,12 +900,9 @@ const styles = themedStyles({
   trustSection: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    paddingHorizontal: 24,
+    paddingHorizontal: 12,
     paddingVertical: 20,
     backgroundColor: '#FFFFFF',
-    marginHorizontal: 16,
-    marginTop: 0,
-    marginBottom: 0,
     borderRadius: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },

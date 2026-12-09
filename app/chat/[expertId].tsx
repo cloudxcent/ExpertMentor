@@ -28,6 +28,7 @@ import {
   uploadAttachment,
 } from '../../utils/chatAttachments';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
+import { useIsOnline } from '../../utils/usePresence';
 
 interface Message {
   id: string;
@@ -104,6 +105,7 @@ export default function ChatScreen() {
   const hasScrolledRef = useRef(false);
 
   const expert = Array.isArray(expertId) ? expertId[0] : expertId;
+  const expertOnline = useIsOnline(expert as string | undefined);
 
   useEffect(() => {
     initializeChat();
@@ -684,7 +686,7 @@ export default function ChatScreen() {
             <View style={styles.statusRow}>
               <View style={styles.onlineDot} />
               <Text style={styles.statusText}>
-                {expertDetails?.isOnline ? 'Online' : 'Offline'}
+                {expertOnline ? 'Online' : 'Offline'}
               </Text>
             </View>
           </View>

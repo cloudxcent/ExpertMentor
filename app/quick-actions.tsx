@@ -61,7 +61,7 @@ export default function QuickActionsScreen() {
       icon: <Users size={28} color={tc("#FFFFFF")} />,
       color: tc('#2563EB'),
       backgroundColor: tc('#2563EB', 'bg'),
-      onPress: () => router.push('/(tabs)/index' as any),
+      onPress: () => router.push('/(tabs)/search'),
     },
     {
       id: 'start-chat',
@@ -79,7 +79,7 @@ export default function QuickActionsScreen() {
       icon: <Phone size={28} color={tc("#FFFFFF")} />,
       color: tc('#7C3AED'),
       backgroundColor: tc('#7C3AED', 'bg'),
-      onPress: () => router.push('/(tabs)/call'),
+      onPress: () => router.push('/(tabs)/search'),
     },
     {
       id: 'add-money',
@@ -146,7 +146,7 @@ export default function QuickActionsScreen() {
       icon: <Phone size={28} color={tc("#FFFFFF")} />,
       color: tc('#059669'),
       backgroundColor: tc('#059669', 'bg'),
-      onPress: () => router.push('/(tabs)/call'),
+      onPress: () => router.push('/my-sessions'),
     },
     {
       id: 'active-chats',
@@ -315,7 +315,7 @@ const styles = themedStyles({
     color: '#6B7280',
   },
   header: {
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     paddingVertical: 16,
   },
   headerContent: {
@@ -343,7 +343,7 @@ const styles = themedStyles({
     flex: 1,
   },
   descriptionContainer: {
-    paddingHorizontal: 24,
+    paddingHorizontal: 16,
     paddingVertical: 16,
   },
   descriptionText: {
@@ -393,7 +393,7 @@ const styles = themedStyles({
     textAlign: 'center',
   },
   tipsContainer: {
-    marginHorizontal: 24,
+    marginHorizontal: 16,
     marginVertical: 24,
     paddingHorizontal: 16,
     paddingVertical: 20,

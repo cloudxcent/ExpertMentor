@@ -1,10 +1,14 @@
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Home, Search, MessageCircle, User } from 'lucide-react-native';
+import { Home, LayoutDashboard, Search, MessageCircle, User } from 'lucide-react-native';
 import { useThemeRefresh, tc } from '../../utils/theme';
+import { useViewMode } from '../../utils/useViewMode';
 
 export default function TabLayout() {
   useThemeRefresh();
+  // Advice mode browses experts; Expert mode gets a dashboard and no expert search.
+  const { mode } = useViewMode();
+  const isExpert = mode === 'expert';
   // Phones with a gesture bar / home indicator need extra room under the labels.
   const insets = useSafeAreaInsets();
 
@@ -34,16 +38,17 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
-          tabBarIcon: ({ size, color }) => (
-            <Home size={size} color={color} />
-          ),
+          title: isExpert ? 'Dashboard' : 'Home',
+          tabBarIcon: ({ size, color }) =>
+            isExpert ? <LayoutDashboard size={size} color={color} /> : <Home size={size} color={color} />,
         }}
       />
       <Tabs.Screen
         name="search"
         options={{
           title: 'Search',
+          // Finding experts is for Advice mode only.
+          href: isExpert ? null : undefined,
           tabBarIcon: ({ size, color }) => (
             <Search size={size} color={color} />
           ),
