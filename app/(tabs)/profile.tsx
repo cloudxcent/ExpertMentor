@@ -5,7 +5,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { User, Settings, Wallet, Star, MessageCircle, Phone, TrendingUp, Bell, CircleHelp as HelpCircle, LogOut, Pencil, Award, Clock, DollarSign, Zap, CreditCard, Gift, Repeat, ChevronRight, Briefcase, Receipt } from 'lucide-react-native';
 import { addClientRole, isDualRole, Mode, modeLabel, rolesOf, switchMode, viewModeOf } from '../../utils/userMode';
 import { db, auth } from '../../config/firebase';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { formatCurrency } from '../../utils/pricing';
 import { useAuth } from '../../components/AuthWrapper';
 import { api } from '../../utils/api';
 import GradientHeader from '../../components/GradientHeader';
@@ -36,11 +37,33 @@ export default function ProfileScreen() {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [stats, setStats] = useState({
     totalEarnings: 0,
+    /** Chat conversations (used by the "My Sessions" menu line). */
     totalSessions: 0,
+    /** Paid calls/chats, as an expert (same figure as the Dashboard). */
+    paidSessions: 0,
+    /** Money paid for sessions, as a client. */
+    totalSpent: 0,
     rating: 0,
     reviews: 0,
     walletBalance: 0
   });
+
+  // Earnings, paid sessions and spending live on the profile (kept up to date by
+  // billing), so Profile shows the same figures as the Dashboard.
+  useEffect(() => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    return onSnapshot(doc(db, 'profiles', uid), (snap) => {
+      const p = snap.data() || {};
+      setStats((prev) => ({
+        ...prev,
+        totalEarnings: Number(p.totalEarnings) || 0,
+        paidSessions: Number(p.totalSessions) || 0,
+        totalSpent: Number(p.totalSpent) || 0,
+        walletBalance: Number(p.walletBalance) || 0,
+      }));
+    });
+  }, []);
 
   useEffect(() => {
     console.log('[Profile] Component mounted, signOut available:', typeof signOut);
@@ -285,17 +308,17 @@ export default function ProfileScreen() {
           <View style={styles.statsContainer}>
             <View style={styles.statCard}>
               <DollarSign size={20} color={tc("#059669")} />
-              <Text style={styles.statValue}>₹{stats.totalEarnings.toLocaleString()}</Text>
+              <Text style={styles.statValue}>{formatCurrency(stats.totalEarnings)}</Text>
               <Text style={styles.statLabel}>Total Earnings</Text>
             </View>
             <View style={styles.statCard}>
               <MessageCircle size={20} color={tc("#2563EB")} />
-              <Text style={styles.statValue}>{stats.totalSessions}</Text>
+              <Text style={styles.statValue}>{stats.paidSessions}</Text>
               <Text style={styles.statLabel}>Sessions</Text>
             </View>
             <View style={styles.statCard}>
               <Star size={20} color={tc("#F59E0B")} />
-              <Text style={styles.statValue}>{stats.rating}</Text>
+              <Text style={styles.statValue}>{stats.rating ? Number(stats.rating).toFixed(1) : 'New'}</Text>
               <Text style={styles.statLabel}>Rating</Text>
             </View>
           </View>
@@ -303,18 +326,18 @@ export default function ProfileScreen() {
           <View style={styles.statsContainer}>
             <View style={styles.statCard}>
               <Wallet size={20} color={tc("#059669")} />
-              <Text style={styles.statValue}>₹{stats.walletBalance}</Text>
+              <Text style={styles.statValue}>{formatCurrency(stats.walletBalance)}</Text>
               <Text style={styles.statLabel}>Wallet Balance</Text>
             </View>
             <View style={styles.statCard}>
               <Clock size={20} color={tc("#2563EB")} />
               <Text style={styles.statValue}>{stats.totalSessions}</Text>
-              <Text style={styles.statLabel}>Sessions</Text>
+              <Text style={styles.statLabel}>Chats</Text>
             </View>
             <View style={styles.statCard}>
-              <Star size={20} color={tc("#F59E0B")} />
-              <Text style={styles.statValue}>4.8</Text>
-              <Text style={styles.statLabel}>Given Rating</Text>
+              <DollarSign size={20} color={tc("#DC2626")} />
+              <Text style={styles.statValue}>{formatCurrency(stats.totalSpent)}</Text>
+              <Text style={styles.statLabel}>Total Spent</Text>
             </View>
           </View>
         )}
@@ -351,7 +374,7 @@ export default function ProfileScreen() {
           <MenuItem
             icon={<Wallet size={20} color={tc("#059669")} />}
             title="My Wallet"
-            subtitle={`₹${stats.walletBalance} available`}
+            subtitle={`${formatCurrency(stats.walletBalance)} available`}
             onPress={() => router.push('/wallet')}
           />
           <MenuItem

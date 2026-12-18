@@ -47,6 +47,36 @@ export default function CallScreen() {
   const durationRef = useRef(0);
   const callSessionIdRef = useRef<string | null>(null);
   const billedRef = useRef(false);
+  /** Latest call status, for listeners and cleanup that would otherwise see stale state. */
+  const statusRef = useRef<CallStatus | null>(null);
+  /** True once this call is over (either side), so we never end it twice. */
+  const finishedRef = useRef(false);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [endedMessage, setEndedMessage] = useState('');
+
+  const leaveScreen = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/chat');
+  };
+
+  /** Stop timers and listeners, show why the call ended, then close the screen. */
+  const finishCall = (message: string) => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    if (durationIntervalRef.current) {
+      clearInterval(durationIntervalRef.current);
+      durationIntervalRef.current = null;
+    }
+    if (callStatusUnsubscribeRef.current) {
+      callStatusUnsubscribeRef.current();
+      callStatusUnsubscribeRef.current = null;
+    }
+    if (voipService.isReady()) {
+      voipService.leaveChannel().catch(() => {});
+    }
+    setEndedMessage(message);
+    closeTimerRef.current = setTimeout(leaveScreen, 1500);
+  };
   const isOutgoing = isIncoming !== 'true';
 
   /**
@@ -225,6 +255,12 @@ export default function CallScreen() {
         // Outgoing call - update status to ringing
         console.log('[CallScreen] Updating status to ringing for outgoing call');
         await callSignaling.updateCallStatus(sessionIdToUse, 'ringing');
+        // Like a phone: stop ringing after 45s with no answer.
+        setTimeout(() => {
+          if (finishedRef.current || statusRef.current === 'accepted') return;
+          callSignaling.markCallAsMissed(sessionIdToUse).catch(() => {});
+          finishCall('No answer');
+        }, 45_000);
       }
 
       // Join the Agora channel
@@ -280,98 +316,29 @@ export default function CallScreen() {
 
   const handleCallStatusChange = (call: CallSession) => {
     console.log(`[CallScreen] Call status changed to: ${call.status}`);
-    
+    statusRef.current = call.status;
+
     switch (call.status) {
       case 'accepted':
-        console.log('[CallScreen] Call accepted by remote user');
-        // Update local call session to reflect accepted status
         setCallSession(call);
-        // Reset duration and cost to start fresh from 0 when call is accepted
+        // Duration and cost start from 0 when the call is answered.
         setCallState(prev => ({ ...prev, duration: 0 }));
         durationRef.current = 0;
         setCallCost(0);
         break;
       case 'rejected':
-        console.log('[CallScreen] Call rejected by remote user');
-        // Cleanup listeners and timer
-        if (durationIntervalRef.current) {
-          clearInterval(durationIntervalRef.current);
-          durationIntervalRef.current = null;
-        }
-        if (callStatusUnsubscribeRef.current) {
-          callStatusUnsubscribeRef.current();
-          callStatusUnsubscribeRef.current = null;
-        }
-        Alert.alert('Call Rejected', 'The expert declined your call', [
-          {
-            text: 'OK',
-            onPress: () => router.back()
-          }
-        ]);
+        finishCall(isOutgoing ? 'Call declined' : 'Call ended');
         break;
       case 'missed':
-        console.log('[CallScreen] Call missed');
-        // Cleanup listeners and timer
-        if (durationIntervalRef.current) {
-          clearInterval(durationIntervalRef.current);
-          durationIntervalRef.current = null;
-        }
-        if (callStatusUnsubscribeRef.current) {
-          callStatusUnsubscribeRef.current();
-          callStatusUnsubscribeRef.current = null;
-        }
-        Alert.alert('Missed Call', 'The expert did not respond', [
-          {
-            text: 'OK',
-            onPress: () => router.back()
-          }
-        ]);
-        break;
-      case 'ended':
-        console.log('[CallScreen] Call ended by remote user');
-        billCall();
-        // Update local call session
-        setCallSession(call);
-        // Cleanup listeners and timer immediately
-        if (durationIntervalRef.current) {
-          clearInterval(durationIntervalRef.current);
-          durationIntervalRef.current = null;
-        }
-        if (callStatusUnsubscribeRef.current) {
-          console.log('[CallScreen] Unsubscribing from call status listener for ended call');
-          callStatusUnsubscribeRef.current();
-          callStatusUnsubscribeRef.current = null;
-        }
-        // Navigate back after a short delay to ensure UI updates
-        setTimeout(() => {
-          console.log('[CallScreen] Navigating back after call ended');
-          router.back();
-        }, 300);
+        finishCall(isOutgoing ? 'No answer' : 'Missed call');
         break;
       case 'cancelled':
-        console.log('[CallScreen] Call cancelled by remote user');
-        // Update local call session
+        finishCall('Call cancelled');
+        break;
+      case 'ended':
         setCallSession(call);
-        // Stop the timer and cleanup listeners
-        if (durationIntervalRef.current) {
-          clearInterval(durationIntervalRef.current);
-          durationIntervalRef.current = null;
-        }
-        if (callStatusUnsubscribeRef.current) {
-          console.log('[CallScreen] Unsubscribing from call status listener before back');
-          callStatusUnsubscribeRef.current();
-          callStatusUnsubscribeRef.current = null;
-        }
-        // Show alert and navigate back
-        Alert.alert('Call Cancelled', 'The call was cancelled', [
-          {
-            text: 'OK',
-            onPress: () => {
-              console.log('[CallScreen] Navigating back after cancel alert');
-              router.back();
-            }
-          }
-        ]);
+        billCall();
+        finishCall('Call ended');
         break;
     }
   };
@@ -379,6 +346,16 @@ export default function CallScreen() {
   const cleanupCall = async () => {
     try {
       billCall(); // in case the screen closes without pressing End
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      const id = callSessionIdRef.current;
+      if (id && !finishedRef.current) {
+        finishedRef.current = true;
+        if (statusRef.current === 'accepted') {
+          await callSignaling.endCall(id, durationRef.current, Math.ceil(durationRef.current / 60) * parseFloat((callRate as string) || '0'));
+        } else {
+          await callSignaling.cancelCall(id);
+        }
+      }
       // Unsubscribe from call status listener
       if (callStatusUnsubscribeRef.current) {
         callStatusUnsubscribeRef.current();
@@ -391,15 +368,6 @@ export default function CallScreen() {
 
       // Leave channel and cleanup Agora
       if (voipService.isReady()) {
-        // End the call session if it exists
-        if (callState.channelName) {
-          await callSignaling.endCall(
-            callState.channelName,
-            callState.duration,
-            callCost
-          );
-        }
-
         await voipService.leaveChannel();
       }
 
@@ -422,68 +390,27 @@ export default function CallScreen() {
   };
 
   const handleEndCall = async () => {
+    const id = callSessionIdRef.current || callSession?.id;
+    if (finishedRef.current) {
+      leaveScreen();
+      return;
+    }
+    const answered = statusRef.current === 'accepted';
     try {
-      console.log('[CallScreen] Ending call...');
-      console.log('[CallScreen] Current call session:', callSession?.id, 'Status:', callSession?.status);
-      console.log('[CallScreen] Call state connected:', callState.isConnected);
-      
-      // Determine the right status based on call state
-      let statusToUpdate = 'ended';
-      if (!callState.isConnected && callSession?.status === 'calling') {
-        statusToUpdate = 'cancelled';
-      } else if (!callState.isConnected && callSession?.status === 'ringing') {
-        statusToUpdate = 'cancelled';
-      }
-      
-      console.log('[CallScreen] Updating call status to:', statusToUpdate);
-      
-      // First update the call session status
-      if (callSession?.id) {
-        if (statusToUpdate === 'cancelled') {
-          const result = await callSignaling.cancelCall(callSession.id);
-          console.log('[CallScreen] Cancel call result:', result);
-        } else {
-          const result = await callSignaling.endCall(
-            callSession.id,
-            callState.duration,
-            callCost
-          );
-          console.log('[CallScreen] End call result:', result);
+      if (id) {
+        finishedRef.current = true; // our own status update must not trigger finishCall again
+        if (answered) {
+          await callSignaling.endCall(id, durationRef.current, callCost);
           await billCall();
+        } else {
+          await callSignaling.cancelCall(id);
         }
-      } else {
-        console.warn('[CallScreen] No call session ID available');
       }
-      
-      // Clean up Agora and audio
-      if (voipService.isReady()) {
-        console.log('[CallScreen] Leaving Agora channel and destroying service');
-        await voipService.leaveChannel();
-        await voipService.destroy();
-      }
-      
-      // Stop duration timer
-      if (durationIntervalRef.current) {
-        clearInterval(durationIntervalRef.current);
-        durationIntervalRef.current = null;
-      }
-      
-      // Unsubscribe from call status listener
-      if (callStatusUnsubscribeRef.current) {
-        console.log('[CallScreen] Unsubscribing from call status listener');
-        callStatusUnsubscribeRef.current();
-        callStatusUnsubscribeRef.current = null;
-      }
-      
-      console.log('[CallScreen] Call ended successfully with status:', statusToUpdate);
-      
-      // Navigate back
-      router.back();
     } catch (error) {
       console.error('[CallScreen] Error ending call:', error);
-      Alert.alert('Error', 'Failed to end call properly');
-      router.back();
     }
+    finishedRef.current = false;
+    finishCall(answered ? 'Call ended' : 'Call cancelled');
   };
 
   const toggleMute = async () => {
@@ -535,10 +462,28 @@ export default function CallScreen() {
     );
   }
 
+  if (endedMessage) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.loadingContainer}>
+          <Avatar
+            uri={Array.isArray(expertImage) ? expertImage[0] : expertImage}
+            name={Array.isArray(expertName) ? expertName[0] : expertName}
+            style={styles.endedAvatar}
+          />
+          <Text style={styles.endedTitle}>{endedMessage}</Text>
+          {durationRef.current > 0 ? (
+            <Text style={styles.loadingText}>{formatDuration(durationRef.current)}</Text>
+          ) : null}
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={handleEndCall} style={styles.backButton} accessibilityLabel="End call and go back">
           <ArrowLeft size={24} color={tc("#FFFFFF")} />
         </TouchableOpacity>
         <Text style={styles.callStatus}>
@@ -649,6 +594,8 @@ export default function CallScreen() {
 }
 
 const styles = themedStyles({
+  endedAvatar: { width: 96, height: 96, borderRadius: 48, marginBottom: 16 },
+  endedTitle: { fontSize: 20, fontWeight: '700', color: '#FFFFFF' },
   container: {
     flex: 1,
     backgroundColor: '#1F2937',

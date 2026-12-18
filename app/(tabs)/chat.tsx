@@ -10,6 +10,7 @@ import PageBackground from '../../components/PageBackground';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 import Avatar from '../../components/Avatar';
 import { useIsOnline } from '../../utils/usePresence';
+import CallHistoryList from '../../components/chat/CallHistoryList';
 
 /** Green dot that follows the other person's live online status. */
 function LiveOnlineDot({ userId, initial, style }: { userId: string; initial: boolean; style: any }) {
@@ -70,7 +71,7 @@ function formatListTime(t: any) {
 
 export default function ChatTabScreen() {
   useThemeRefresh();
-  const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [filter, setFilter] = useState<'all' | 'unread' | 'calls'>('all');
   const [search, setSearch] = useState('');
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -280,7 +281,7 @@ export default function ChatTabScreen() {
             style={styles.searchInput}
             value={search}
             onChangeText={setSearch}
-            placeholder="Search chats"
+            placeholder={filter === 'calls' ? 'Search calls' : 'Search chats'}
             placeholderTextColor={tc('#94A3B8')}
             returnKeyType="search"
           />
@@ -295,6 +296,7 @@ export default function ChatTabScreen() {
             [
               ['all', 'All'],
               ['unread', unreadChats ? `Unread ${unreadChats}` : 'Unread'],
+              ['calls', 'Calls'],
             ] as const
           ).map(([key, label]) => (
             <TouchableOpacity
@@ -311,7 +313,9 @@ export default function ChatTabScreen() {
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={styles.contentInner} showsVerticalScrollIndicator={false}>
-        {isLoading ? (
+        {filter === 'calls' ? (
+          <CallHistoryList search={search} />
+        ) : isLoading ? (
           <View style={styles.emptyState}>
             <ActivityIndicator size="large" color={tc('#2563EB')} />
             <Text style={styles.emptySubtext}>Loading chats…</Text>

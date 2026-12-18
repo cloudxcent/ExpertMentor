@@ -66,6 +66,33 @@ function attachmentSummary(items: { type: 'image' | 'file' }[]) {
 // Placeholder text older versions stored alongside an image; hide it under the photo.
 const LEGACY_IMAGE_TEXT = '📸 Image';
 
+/** When a message was sent (a just-sent message has no server time yet: use its local time). */
+const messageDate = (m: { timestamp?: any; createdAt?: string }): Date | null => {
+  const d = m?.timestamp?.toDate?.() ?? (m?.createdAt ? new Date(m.createdAt) : null);
+  return d && !isNaN(d.getTime()) ? d : null;
+};
+
+const dayKeyOf = (m: { timestamp?: any; createdAt?: string }): string => {
+  const d = messageDate(m);
+  return d ? `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` : '';
+};
+
+/** WhatsApp-style day label: Today, Yesterday, a weekday this past week, otherwise the date. */
+const dayLabel = (d: Date | null): string => {
+  if (!d) return '';
+  const now = new Date();
+  const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((startOf(now) - startOf(d)) / 86_400_000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days > 1 && days < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
+  return d.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'long',
+    ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  });
+};
+
 const EMOJIS = ['😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣', '☺️', '😊', '😇', '🙂', '🙃', '😉', '😌', '😍', '🥰', '😘', '😗', '😚', '😙', '😋', '😛', '😜', '🤪', '😎', '🤓', '🧐', '😕', '😟', '🙁', '☹️', '😲', '😳', '😦', '😧', '😨', '😰', '😥', '😢', '😭', '😱', '😖', '😣', '😞', '😓', '😩', '😫', '🥱', '😤', '😡', '😠', '🤬', '😈', '👿', '💀', '☠️', '💩', '🤡', '👋', '🤚', '🖐️', '✋', '🖖', '👌', '🤌', '🤏', '✌️', '🤞', '👍', '👎', '✊', '👊', '🤛', '🤜', '👏', '🙌', '👐', '🤲', '🤝', '💅', '💪', '👂', '👃', '🧠', '🦷', '⚽', '🏀', '🏈', '⚾', '🎾', '🏐', '🏉', '🎳', '🏓', '🏸', '🏒', '🏑', '🥍', '🏏', '⛳', '🎣', '🎯', '🎮', '🎲', '🎰', '🎪', '🎨', '🎬', '🎤', '🎧', '🎼', '🎹', '🥁', '🎷', '🎺', '🎸', '🎻', '🍏', '🍎', '🍐', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓', '🍈', '🍒', '🍑', '🥭', '🍍', '🥥', '🥝', '🍅', '🍆', '🥑', '🍞', '🥐', '🥯', '🍠', '🥔', '🍟', '🍗', '🍖', '🌭', '🍔', '🍕', '🥪', '🥙', '🌮', '🌯', '🥗', '🥘', '🍝', '🍜', '🍲', '🍛', '🍣', '🍱', '🥟', '🍤', '🍙', '🍚', '🍘', '🍥', '🍢', '🍡', '🍧', '🍨', '🍦', '🍰', '🎂', '🍮', '🍭', '🍬', '🍫', '🍿', '🍩', '🍪', '☕', '🍵', '🍶', '🍾', '🍷', '🍸', '🍹', '🍺', '🍻', '🥂'];
 
 export default function ChatScreen() {
@@ -763,10 +790,18 @@ export default function ChatScreen() {
               const shownPhotos = photos.slice(0, 4);
               const extraPhotos = photos.length - shownPhotos.length;
               const showText = !!message.text && !(photos.length && message.text === LEGACY_IMAGE_TEXT);
+              // WhatsApp-style date chip whenever the day changes.
+              const day = dayKeyOf(message);
+              const showDay = !!day && (index === 0 || dayKeyOf(messages[index - 1]) !== day);
 
               return (
+                <React.Fragment key={message.id || index}>
+                {showDay && (
+                  <View style={styles.dayChipRow} accessibilityRole="header">
+                    <Text style={styles.dayChip}>{dayLabel(messageDate(message))}</Text>
+                  </View>
+                )}
                 <View
-                  key={message.id || index}
                   style={[
                     styles.messageBubble,
                     isSender ? styles.userMessage : styles.expertMessage,
@@ -839,6 +874,7 @@ export default function ChatScreen() {
                         })}
                   </Text>
                 </View>
+                </React.Fragment>
               );
             })
           )}
@@ -1086,6 +1122,17 @@ export default function ChatScreen() {
 }
 
 const styles = themedStyles({
+  dayChipRow: { alignItems: 'center', marginVertical: 10 },
+  dayChip: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
+    backgroundColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',

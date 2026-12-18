@@ -10,6 +10,7 @@ import {
   where,
   Timestamp,
   serverTimestamp,
+  runTransaction,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 
@@ -35,6 +36,9 @@ export interface CallSession {
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
+
+/** Statuses that end a call for good. */
+export const FINAL_STATUSES: CallStatus[] = ['ended', 'rejected', 'missed', 'cancelled'];
 
 class CallSignaling {
   /**
@@ -131,8 +135,22 @@ class CallSignaling {
       }
 
       console.log(`[CallSignaling] Updating call status to: ${status}`);
-      
-      await updateDoc(docRef, updateData);
+
+      // A call that already finished keeps its first outcome (e.g. a late "ringing"
+      // must not revive a cancelled call, and both sides hanging up keeps one record).
+      const applied = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(docRef);
+        if (!snap.exists()) return false;
+        const current = snap.data().status as CallStatus;
+        if (FINAL_STATUSES.includes(current)) return false;
+        if (status === 'ringing' && current !== 'calling') return false;
+        tx.update(docRef, updateData);
+        return true;
+      });
+      if (!applied) {
+        console.log('[CallSignaling] Call already finished; status left unchanged');
+        return { success: true };
+      }
 
       console.log('[CallSignaling] ✓ Call status updated');
       return { success: true };

@@ -8,10 +8,12 @@ interface Props {
   mode: Mode;
   /** Called after the profile has been updated, so the screen can reload. */
   onSwitched: (mode: Mode) => void;
+  /** Smaller version that fits on the top row beside the notifications bell. */
+  compact?: boolean;
 }
 
 /** Advice / Expert pill toggle for people who use both sides of the app (shown on the gradient header). */
-export default function ModeSwitch({ mode, onSwitched }: Props) {
+export default function ModeSwitch({ mode, onSwitched, compact = false }: Props) {
   useThemeRefresh();
   const [busy, setBusy] = useState<Mode | null>(null);
 
@@ -34,7 +36,7 @@ export default function ModeSwitch({ mode, onSwitched }: Props) {
       <Pressable
         key={m}
         onPress={() => choose(m)}
-        style={[styles.item, active && styles.itemActive]}
+        style={[styles.item, compact && styles.itemCompact, active && styles.itemActive]}
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
         accessibilityLabel={`Switch to ${label}`}
@@ -42,15 +44,15 @@ export default function ModeSwitch({ mode, onSwitched }: Props) {
         {busy === m ? (
           <ActivityIndicator size="small" color={active ? tc('#1E3A8A') : tc('#FFFFFF')} />
         ) : (
-          <Icon size={14} color={active ? tc('#1E3A8A') : tc('#FFFFFF')} />
+          <Icon size={compact ? 12 : 14} color={active ? tc('#1E3A8A') : tc('#FFFFFF')} />
         )}
-        <Text style={[styles.text, active && styles.textActive]}>{label}</Text>
+        <Text style={[styles.text, compact && styles.textCompact, active && styles.textActive]}>{label}</Text>
       </Pressable>
     );
   };
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, compact && styles.wrapCompact]}>
       {item('client', 'Advice', User)}
       {item('expert', 'Expert', Briefcase)}
     </View>
@@ -68,6 +70,10 @@ const styles = themedStyles({
     padding: 3,
     marginTop: 10,
   },
+  // Compact: only as tall as the text needs, centred beside the bell, no top margin.
+  wrapCompact: { marginTop: 0, alignSelf: 'center', padding: 2 },
+  itemCompact: { paddingHorizontal: 9, paddingVertical: 3, gap: 4 },
+  textCompact: { fontSize: 12, lineHeight: 16 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
   itemActive: { backgroundColor: '#FFFFFF' },
   text: { fontSize: 13, fontFamily: 'Inter-SemiBold', color: '#FFFFFF' },

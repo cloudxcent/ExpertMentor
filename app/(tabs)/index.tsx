@@ -385,23 +385,27 @@ export default function HomeScreen() {
         <PageBackground />
         <GradientHeader style={styles.headerGradient}>
           <View style={styles.header}>
-            <View>
-              <Text style={styles.greeting}>{greeting}</Text>
-              <Text style={styles.headerSubtitle}>Manage your sessions and earnings</Text>
-              {dualRole && <ModeSwitch mode={viewMode} onSwitched={loadUserProfile} />}
+            <View style={styles.headerText}>
+              <Text style={styles.greeting} numberOfLines={1}>{greeting}</Text>
             </View>
-            <TouchableOpacity
-              style={styles.notificationButton}
-              onPress={() => router.push('/notifications')}
-            >
-              <Bell size={24} color={tc("#FFFFFF")} />
-              {unseenOffers > 0 && (
-                <View style={styles.bellBadge}>
-                  <Text style={styles.bellBadgeText}>{unseenOffers}</Text>
-                </View>
-              )}
-            </TouchableOpacity>
+            {/* Mode toggle sits beside the bell, so the rest of the header looks the same in every mode. */}
+            <View style={styles.headerActions}>
+              {dualRole && <ModeSwitch compact mode={viewMode} onSwitched={loadUserProfile} />}
+              <TouchableOpacity
+                style={styles.notificationButton}
+                onPress={() => router.push('/notifications')}
+              >
+                <Bell size={24} color={tc("#FFFFFF")} />
+                {unseenOffers > 0 && (
+                  <View style={styles.bellBadge}>
+                    <Text style={styles.bellBadgeText}>{unseenOffers}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
+          {/* Full width under the top row, so it stays on one line. */}
+          <Text style={styles.headerSubtitle} numberOfLines={1}>Manage your sessions and earnings</Text>
           {/* No expert search or categories here: those belong to Advice mode. */}
         </GradientHeader>
         <OfferPopup offer={popupOffer} onClose={() => setPopupOffer(null)} />
@@ -500,23 +504,27 @@ export default function HomeScreen() {
       <PageBackground />
       <GradientHeader style={styles.headerGradient}>
         <View style={styles.header}>
-          <View>
-            <Text style={styles.greeting}>{greeting}</Text>
-            <Text style={styles.headerSubtitle}>Find expert guidance today</Text>
-            {dualRole && <ModeSwitch mode={viewMode} onSwitched={loadUserProfile} />}
+          <View style={styles.headerText}>
+            <Text style={styles.greeting} numberOfLines={1}>{greeting}</Text>
           </View>
-          <TouchableOpacity
-            style={styles.notificationButton}
-            onPress={() => router.push('/notifications')}
-          >
-            <Bell size={24} color={tc("#FFFFFF")} />
-            {unseenOffers > 0 && (
-              <View style={styles.bellBadge}>
-                <Text style={styles.bellBadgeText}>{unseenOffers}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
+          {/* Mode toggle sits beside the bell, so the rest of the header looks the same in every mode. */}
+          <View style={styles.headerActions}>
+            {dualRole && <ModeSwitch compact mode={viewMode} onSwitched={loadUserProfile} />}
+            <TouchableOpacity
+              style={styles.notificationButton}
+              onPress={() => router.push('/notifications')}
+            >
+              <Bell size={24} color={tc("#FFFFFF")} />
+              {unseenOffers > 0 && (
+                <View style={styles.bellBadge}>
+                  <Text style={styles.bellBadgeText}>{unseenOffers}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
+        {/* Full width under the top row, so it stays on one line. */}
+        <Text style={styles.headerSubtitle} numberOfLines={1}>Find expert guidance today</Text>
         <View style={styles.searchWrap}>
           {searchBar}
         </View>
@@ -615,12 +623,18 @@ const styles = themedStyles({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    // Greeting, mode toggle and bell share one row; the subtitle runs full width below.
     alignItems: 'center',
+    gap: 12,
     paddingHorizontal: 16,
     paddingTop: 16,
   },
+  headerText: { flex: 1 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   greeting: {
     fontSize: 24,
+    // Same height as the bell row, so greeting, toggle and bell line up.
+    lineHeight: 40,
     fontFamily: 'Inter-Bold',
     color: '#FFFFFF',
   },
@@ -628,7 +642,8 @@ const styles = themedStyles({
     fontSize: 14,
     fontFamily: 'Inter-Regular',
     color: '#BFDBFE',
-    marginTop: 4,
+    paddingHorizontal: 16,
+    marginTop: -2,
   },
   searchWrap: {
     paddingHorizontal: 16,

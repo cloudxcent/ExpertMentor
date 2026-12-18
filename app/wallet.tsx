@@ -31,7 +31,8 @@ const PAYMENT_METHODS = [
 
 export default function WalletScreen() {
   useThemeRefresh();
-  const [userId, setUserId] = useState<string | null>(null);
+  // Known straight away, so the balance loads for the right account on first render.
+  const [userId, setUserId] = useState<string | null>(auth.currentUser?.uid ?? null);
   const [customAmount, setCustomAmount] = useState('');
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string | null>(null);
@@ -53,7 +54,6 @@ export default function WalletScreen() {
         return;
       }
       setUserId(user.uid);
-      await wallet.loadBalance();
     } catch (error) {
       console.error('Error initializing wallet screen:', error);
     }

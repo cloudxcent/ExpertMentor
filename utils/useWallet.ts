@@ -1,4 +1,6 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '../config/firebase';
 import { api } from './api.firebase';
 import { hasSufficientBalance, getRequiredBalance } from './pricing';
 
@@ -19,6 +21,18 @@ export const useWallet = (userId: string | null) => {
   });
 
   const [isOperating, setIsOperating] = useState(false);
+
+  // Live balance: follows the profile, so top-ups and session charges show at once
+  // (and it never shows a stale or empty balance while the screen is open).
+  useEffect(() => {
+    if (!userId) return;
+    return onSnapshot(
+      doc(db, 'profiles', userId),
+      (snap) =>
+        setWalletState({ balance: Number(snap.data()?.walletBalance) || 0, isLoading: false, error: null }),
+      (error) => setWalletState((prev) => ({ ...prev, isLoading: false, error: error.message }))
+    );
+  }, [userId]);
 
   const loadBalance = useCallback(async () => {
     if (!userId) {

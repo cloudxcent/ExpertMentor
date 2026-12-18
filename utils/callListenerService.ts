@@ -5,6 +5,8 @@ import { router } from 'expo-router';
 class CallListenerService {
   private unsubscribeRef: (() => void) | null = null;
   private isActive = false;
+  /** Calls already shown, so one call never opens the ringing screen twice. */
+  private shownCalls = new Set<string>();
 
   /**
    * Start listening for incoming calls for the current user
@@ -62,6 +64,11 @@ class CallListenerService {
    */
   private handleIncomingCall(call: CallSession) {
     try {
+      if (this.shownCalls.has(call.id)) return;
+      this.shownCalls.add(call.id);
+      // Ignore stale calls left ringing from long ago (e.g. the caller's app closed).
+      const created = (call.createdAt as any)?.toMillis?.() ?? Date.now();
+      if (Date.now() - created > 60_000) return;
       console.log('[CallListener] Incoming call received from:', call.callerName, call.callerId);
       console.log('[CallListener] Call details:', {
         callerName: call.callerName,

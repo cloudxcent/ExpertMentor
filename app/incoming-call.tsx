@@ -17,6 +17,33 @@ export default function IncomingCallScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const ringtoneSoundRef = useRef<any>(null);
   const statusUnsubscribeRef = useRef<(() => void) | null>(null);
+  /** Set once the call is answered, declined or over, so leaving doesn't decline it again. */
+  const handledRef = useRef(false);
+  const missTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [endedMessage, setEndedMessage] = useState('');
+  const sessionIdParam = Array.isArray(callId) ? callId[0] : callId;
+
+  /** Unanswered calls stop ringing after this long, like a phone. */
+  const RING_TIMEOUT_MS = 45_000;
+
+  const leaveScreen = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)');
+  };
+
+  /** Stop ringing, show what happened for a moment, then close. */
+  const finish = (message: string) => {
+    handledRef.current = true;
+    stopRingtone();
+    if (missTimerRef.current) clearTimeout(missTimerRef.current);
+    if (statusUnsubscribeRef.current) {
+      statusUnsubscribeRef.current();
+      statusUnsubscribeRef.current = null;
+    }
+    setEndedMessage(message);
+    closeTimerRef.current = setTimeout(leaveScreen, 1500);
+  };
 
   useEffect(() => {
     initializeIncomingCall();
@@ -25,6 +52,11 @@ export default function IncomingCallScreen() {
       stopRingtone();
       if (statusUnsubscribeRef.current) {
         statusUnsubscribeRef.current();
+      }
+      if (missTimerRef.current) clearTimeout(missTimerRef.current);
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      if (!handledRef.current && sessionIdParam) {
+        callSignaling.rejectCall(sessionIdParam).catch(() => {});
       }
     };
   }, []);
@@ -49,16 +81,28 @@ export default function IncomingCallScreen() {
             console.log('[IncomingCall] Call status changed:', call.status);
             setCallSession(call);
 
-            // If caller cancelled before we answer, show alert and go back
-            if (call.status === 'cancelled') {
-              Alert.alert('Call Cancelled', 'The caller ended the call', [
-                { text: 'OK', onPress: () => router.back() }
-              ]);
+            // The caller hung up (or the call ended elsewhere): stop ringing and close.
+            if (call.status === 'cancelled' || call.status === 'ended') {
+              finish('Call cancelled');
+            } else if (call.status === 'missed') {
+              finish('Missed call');
             }
           }
         );
 
         statusUnsubscribeRef.current = unsubscribe;
+
+        // Nobody answered: mark it missed so both sides stop.
+        missTimerRef.current = setTimeout(() => {
+          if (handledRef.current) return;
+          callSignaling.markCallAsMissed(sessionId).catch(() => {});
+          finish('Missed call');
+        }, RING_TIMEOUT_MS);
+
+        // Already over by the time this screen opened.
+        if (['cancelled', 'ended', 'missed', 'rejected'].includes(result.data.status)) {
+          finish(result.data.status === 'missed' ? 'Missed call' : 'Call cancelled');
+        }
       } else {
         Alert.alert('Error', 'Failed to load call details', [
           { text: 'OK', onPress: () => router.back() }
@@ -111,6 +155,8 @@ export default function IncomingCallScreen() {
       await stopRingtone();
 
       // Update call status to accepted
+      handledRef.current = true;
+      if (missTimerRef.current) clearTimeout(missTimerRef.current);
       const result = await callSignaling.acceptCall(sessionId);
       if (result.success) {
         console.log('[IncomingCall] Call accepted');
@@ -122,8 +168,10 @@ export default function IncomingCallScreen() {
           return;
         }
 
-        // Navigate to the call screen
-        router.push({
+        // Navigate to the call screen (replacing this one)
+        statusUnsubscribeRef.current?.();
+        statusUnsubscribeRef.current = null;
+        router.replace({
           pathname: '/call/[expertId]',
           params: {
             expertId: Array.isArray(callerId) ? callerId[0] : callerId,
@@ -152,13 +200,11 @@ export default function IncomingCallScreen() {
       await stopRingtone();
 
       // Update call status to rejected
+      handledRef.current = true;
+      if (missTimerRef.current) clearTimeout(missTimerRef.current);
       const result = await callSignaling.rejectCall(sessionId);
-      if (result.success) {
-        console.log('[IncomingCall] Call rejected');
-        router.back();
-      } else {
-        Alert.alert('Error', 'Failed to reject call');
-      }
+      if (!result.success) console.warn('[IncomingCall] Could not mark call as declined');
+      leaveScreen();
     } catch (error) {
       console.error('[IncomingCall] Error rejecting call:', error);
       Alert.alert('Error', 'Failed to reject call');
@@ -171,6 +217,21 @@ export default function IncomingCallScreen() {
         <View style={styles.loadingContainer}>
           <AlertCircle size={48} color={tc("#2563EB")} />
           <Text style={styles.loadingText}>Loading call...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (endedMessage) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.loadingContainer}>
+          <Avatar
+            uri={Array.isArray(callerImage) ? callerImage[0] : callerImage}
+            name={Array.isArray(callerName) ? callerName[0] : callerName}
+            style={styles.callerImage}
+          />
+          <Text style={styles.loadingText}>{endedMessage}</Text>
         </View>
       </SafeAreaView>
     );
