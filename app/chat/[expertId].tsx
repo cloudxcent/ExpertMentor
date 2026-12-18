@@ -29,6 +29,7 @@ import {
 } from '../../utils/chatAttachments';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 import { useIsOnline } from '../../utils/usePresence';
+import { recordSessionCharge } from '../../utils/sessionBilling';
 
 interface Message {
   id: string;
@@ -323,28 +324,24 @@ export default function ChatScreen() {
       const deductionNeeded = expectedDeduction - deductedAmount;
 
       if (deductionNeeded >= chatRatePerMinute && userBalance >= chatRatePerMinute) {
-        console.log('[Chat] 💳 Deducting ₹', chatRatePerMinute, 'from payer for', elapsedMinutes, 'minute(s)');
-        
-        // Update local balance
-        const newBalance = userBalance - chatRatePerMinute;
-        setUserBalance(newBalance);
-        setDeductedAmount(expectedDeduction);
-
-        // Update Firestore wallet - ONLY for payer
-        try {
-          const currentUser = auth.currentUser;
-          if (currentUser) {
-            const walletRef = doc(db, 'wallet_balance', currentUser.uid);
-            await updateDoc(walletRef, {
-              balance: newBalance,
-              lastDeductedAt: serverTimestamp(),
-              lastSessionId: sessionId,
-              totalDeducted: (deductedAmount + chatRatePerMinute)
-            });
-            console.log('[Chat] ✓ Payer wallet updated. New balance:', newBalance);
-          }
-        } catch (error) {
-          console.error('[Chat] ✗ Error updating payer wallet:', error);
+        // Record this chat visit in the session ledger and charge the payer's wallet
+        // up to the total so far (the expert's app then credits their share).
+        const result = await recordSessionCharge({
+          recordId: `chat_${sessionId}_${sessionStartTime}`,
+          kind: 'chat',
+          clientId: currentUserId as string,
+          expertId: expert as string,
+          ratePerMinute: chatRatePerMinute,
+          durationSeconds: elapsedSeconds,
+          billedMinutes: elapsedMinutes,
+          startedAt: new Date(sessionStartTime),
+          sourceId: sessionId || undefined,
+        });
+        if (result.success) {
+          setUserBalance(result.balance);
+          setDeductedAmount(result.total);
+        } else {
+          console.error('[Chat] ✗ Chat billing failed:', result.error);
         }
       } else if (userBalance < chatRatePerMinute) {
         // Payer's balance exhausted - end session

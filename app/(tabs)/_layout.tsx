@@ -3,9 +3,29 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, LayoutDashboard, Search, MessageCircle, User } from 'lucide-react-native';
 import { useThemeRefresh, tc } from '../../utils/theme';
 import { useViewMode } from '../../utils/useViewMode';
+import { useEffect } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../../config/firebase';
+import { startEarningsSettlement } from '../../utils/sessionBilling';
+
+/** Credits an expert's share of paid calls/chats to their wallet while signed in. */
+function useEarningsSettlement() {
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    const stopAuth = onAuthStateChanged(auth, (user) => {
+      stop?.();
+      stop = user ? startEarningsSettlement(user.uid) : null;
+    });
+    return () => {
+      stopAuth();
+      stop?.();
+    };
+  }, []);
+}
 
 export default function TabLayout() {
   useThemeRefresh();
+  useEarningsSettlement();
   // Advice mode browses experts; Expert mode gets a dashboard and no expert search.
   const { mode } = useViewMode();
   const isExpert = mode === 'expert';

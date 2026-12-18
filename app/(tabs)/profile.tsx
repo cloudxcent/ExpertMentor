@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, SafeAreaView, Image, Alert, ActivityIndicator, Modal } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
-import { User, Settings, Wallet, Star, MessageCircle, Phone, TrendingUp, Bell, CircleHelp as HelpCircle, LogOut, Pencil, Award, Clock, DollarSign, Zap, CreditCard, Gift, Repeat, ChevronRight, Briefcase } from 'lucide-react-native';
+import { User, Settings, Wallet, Star, MessageCircle, Phone, TrendingUp, Bell, CircleHelp as HelpCircle, LogOut, Pencil, Award, Clock, DollarSign, Zap, CreditCard, Gift, Repeat, ChevronRight, Briefcase, Receipt } from 'lucide-react-native';
 import { addClientRole, isDualRole, Mode, modeLabel, rolesOf, switchMode, viewModeOf } from '../../utils/userMode';
 import { db, auth } from '../../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
@@ -395,6 +395,12 @@ export default function ProfileScreen() {
             title="My Sessions"
             subtitle={`${stats.totalSessions} conversation${stats.totalSessions === 1 ? "" : "s"}`}
             onPress={() => router.push('/my-sessions')}
+          />
+          <MenuItem
+            icon={<Receipt size={20} color={tc("#059669")} />}
+            title="Session History"
+            subtitle="Calls, chats, spent and earned"
+            onPress={() => router.push('/session-history')}
           />
           <MenuItem
             icon={<Star size={20} color={tc("#F59E0B")} />}

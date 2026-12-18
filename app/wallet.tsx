@@ -164,6 +164,14 @@ export default function WalletScreen() {
           </View>
         </LinearGradient>
 
+        <TouchableOpacity
+          style={styles.historyLink}
+          onPress={() => router.push('/session-history')}
+          accessibilityRole="button"
+        >
+          <Text style={styles.historyLinkText}>View session history: calls, chats, spent and earned</Text>
+        </TouchableOpacity>
+
         {/* Preset Amounts */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Quick Add</Text>
@@ -315,6 +323,8 @@ export default function WalletScreen() {
 }
 
 const styles = themedStyles({
+  historyLink: { marginTop: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E2E8F0' },
+  historyLinkText: { fontSize: 14, fontWeight: '600', color: '#2563EB', textAlign: 'center' },
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',

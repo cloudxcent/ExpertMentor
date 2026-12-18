@@ -8,6 +8,7 @@ import { callSignaling, CallSession, CallStatus } from '../../utils/callSignalin
 import { auth } from '../../config/firebase';
 import { useThemeRefresh, themedStyles, tc } from '../../utils/theme';
 import Avatar from '../../components/Avatar';
+import { recordSessionCharge } from '../../utils/sessionBilling';
 
 const { width, height } = Dimensions.get('window');
 
@@ -42,6 +43,39 @@ export default function CallScreen() {
   const currentUserNameRef = useRef<string | null>(null);
   const durationIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const callStatusUnsubscribeRef = useRef<(() => void) | null>(null);
+  // Refs, because call-status listeners are registered once and would see stale state.
+  const durationRef = useRef(0);
+  const callSessionIdRef = useRef<string | null>(null);
+  const billedRef = useRef(false);
+  const isOutgoing = isIncoming !== 'true';
+
+  /**
+   * The caller (the client) pays. Records the call in the session ledger and
+   * charges for the minutes used. Safe to call more than once.
+   */
+  const billCall = async () => {
+    const id = callSessionIdRef.current;
+    const seconds = durationRef.current;
+    const clientId = currentUserIdRef.current || auth.currentUser?.uid;
+    const expert = Array.isArray(expertId) ? expertId[0] : expertId;
+    if (!isOutgoing || !id || !clientId || !expert || seconds <= 0 || billedRef.current) return;
+    billedRef.current = true;
+    const result = await recordSessionCharge({
+      recordId: `call_${id}`,
+      kind: callType === 'video' ? 'video' : 'audio',
+      clientId,
+      expertId: expert as string,
+      ratePerMinute: parseFloat((callRate as string) || '0'),
+      durationSeconds: seconds,
+      billedMinutes: Math.ceil(seconds / 60),
+      startedAt: new Date(Date.now() - seconds * 1000),
+      sourceId: id,
+    });
+    if (!result.success) {
+      billedRef.current = false;
+      console.warn('[CallScreen] Call billing failed:', result.error);
+    }
+  };
 
   useEffect(() => {
     initializeCall();
@@ -55,9 +89,12 @@ export default function CallScreen() {
     if (callSession?.status === 'accepted') {
       console.log('[CallScreen] Starting duration timer - call accepted by both parties');
       durationIntervalRef.current = setInterval(() => {
-        setCallState(prev => ({ ...prev, duration: prev.duration + 1 }));
-        const minutes = Math.ceil((callState.duration + 1) / 60);
-        setCallCost(minutes * parseFloat(callRate as string || '0'));
+        setCallState(prev => {
+          const duration = prev.duration + 1;
+          durationRef.current = duration;
+          setCallCost(Math.ceil(duration / 60) * parseFloat(callRate as string || '0'));
+          return { ...prev, duration };
+        });
       }, 1000);
     } else {
       // Stop timer if call is not in accepted state (waiting for response)
@@ -125,6 +162,7 @@ export default function CallScreen() {
       if (isIncomingCall && sessionId) {
         // Incoming call - use the existing session ID
         sessionIdToUse = Array.isArray(sessionId) ? sessionId[0] : sessionId;
+        callSessionIdRef.current = sessionIdToUse;
         console.log(`[CallScreen] Using existing session ID for incoming call: ${sessionIdToUse}`);
         
         // Get the call session details
@@ -153,6 +191,7 @@ export default function CallScreen() {
         }
 
         sessionIdToUse = result.sessionId;
+        callSessionIdRef.current = sessionIdToUse;
         console.log(`[CallScreen] Call session created: ${sessionIdToUse}`);
       }
 
@@ -249,6 +288,7 @@ export default function CallScreen() {
         setCallSession(call);
         // Reset duration and cost to start fresh from 0 when call is accepted
         setCallState(prev => ({ ...prev, duration: 0 }));
+        durationRef.current = 0;
         setCallCost(0);
         break;
       case 'rejected':
@@ -289,6 +329,7 @@ export default function CallScreen() {
         break;
       case 'ended':
         console.log('[CallScreen] Call ended by remote user');
+        billCall();
         // Update local call session
         setCallSession(call);
         // Cleanup listeners and timer immediately
@@ -337,6 +378,7 @@ export default function CallScreen() {
 
   const cleanupCall = async () => {
     try {
+      billCall(); // in case the screen closes without pressing End
       // Unsubscribe from call status listener
       if (callStatusUnsubscribeRef.current) {
         callStatusUnsubscribeRef.current();
@@ -407,6 +449,7 @@ export default function CallScreen() {
             callCost
           );
           console.log('[CallScreen] End call result:', result);
+          await billCall();
         }
       } else {
         console.warn('[CallScreen] No call session ID available');
