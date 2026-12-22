@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<!--
+  askXpert LinkedIn banners. Open with ?v=personal (1584x396) or ?v=company (1128x191).
+  The left part of the personal banner sits behind the profile photo, so all content is on the right.
+-->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { background: #0B1A6E; }
+  body { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; }
+  .banner { position: relative; overflow: hidden; color: #fff;
+    background:
+      radial-gradient(60% 120% at 85% 10%, rgba(31,162,255,.45) 0%, transparent 60%),
+      radial-gradient(50% 120% at 55% 120%, rgba(91,63,224,.55) 0%, transparent 60%),
+      linear-gradient(115deg, #071152 0%, #0B1A6E 35%, #1D4ED8 75%, #3B3FE0 100%); }
+  /* soft grid + rings */
+  .grid { position: absolute; inset: 0; opacity: .12;
+    background-image: linear-gradient(rgba(255,255,255,.5) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.5) 1px, transparent 1px);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 45%, #000 80%, transparent 100%);
+            mask-image: linear-gradient(90deg, transparent 0%, #000 45%, #000 80%, transparent 100%); }
+  .ring { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.10); }
+  .dots { position: absolute; display: flex; gap: .55em; }
+  .dots i { width: 1em; height: 1em; border-radius: 50%; background: #FFA028; display: block; }
+  .bubble { position: absolute; background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.18); border-radius: 18px; backdrop-filter: blur(6px);
+    display: flex; align-items: center; gap: .6em; color: #E0E7FF; font-weight: 600; white-space: nowrap; }
+  .bubble b svg { width: 58%; height: 58%; }
+  .bubble b { width: 2em; height: 2em; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, #2563EB, #5B3FE0); color: #fff; }
+  .content { position: absolute; display: flex; flex-direction: column; }
+  .logo { display: block; align-self: flex-start; width: auto; }
+  .tag { font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+  .tag span { background: linear-gradient(90deg, #7DD3FC, #C4B5FD); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: #C7D2FE; font-weight: 500; }
+  .chips { display: flex; flex-wrap: wrap; }
+  .chip { border-radius: 999px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); font-weight: 600; color: #fff; }
+  .modes { display: flex; align-items: center; font-weight: 700; color: #fff; }
+  .modes em { font-style: normal; color: #FFA028; }
+
+  /* ---------- personal profile banner: 1584 x 396 ---------- */
+  .personal { width: 1584px; height: 396px; }
+  .personal .grid { background-size: 44px 44px; }
+  .personal .content { left: 520px; top: 58px; width: 700px; }
+  .personal .logo { height: 92px; margin-bottom: 18px; }
+  .personal .tag { font-size: 46px; }
+  .personal .sub { font-size: 20px; margin-top: 12px; }
+  .personal .modes { gap: 16px; font-size: 17px; margin-top: 22px; }
+  .personal .r1 { width: 520px; height: 520px; right: -120px; top: -160px; }
+  .personal .r2 { width: 360px; height: 360px; right: -40px; top: -80px; }
+  .personal .r3 { width: 260px; height: 260px; left: 360px; bottom: -170px; }
+  .personal .b1 { right: 70px; top: 70px; padding: 12px 18px; font-size: 16px; }
+  .personal .b2 { right: 150px; top: 160px; padding: 12px 18px; font-size: 16px; }
+  .personal .b3 { right: 60px; top: 250px; padding: 12px 18px; font-size: 16px; }
+  .personal .d1 { right: 340px; top: 40px; font-size: 12px; }
+
+  /* ---------- company page banner: 1128 x 191 ---------- */
+  .company { width: 1128px; height: 191px; }
+  .company .grid { background-size: 32px 32px; }
+  .company .content { left: 300px; top: 26px; width: 520px; }
+  .company .logo { height: 54px; margin-bottom: 10px; }
+  .company .tag { font-size: 30px; }
+  .company .sub { font-size: 14px; margin-top: 8px; }
+  .company .r1 { width: 300px; height: 300px; right: -70px; top: -100px; }
+  .company .r2 { width: 200px; height: 200px; right: -20px; top: -50px; }
+  .company .r3 { width: 180px; height: 180px; left: 180px; bottom: -120px; }
+  .company .b1 { right: 46px; top: 30px; padding: 8px 13px; font-size: 12px; border-radius: 14px; }
+  .company .b2 { right: 110px; top: 82px; padding: 8px 13px; font-size: 12px; border-radius: 14px; }
+  .company .b3 { right: 40px; top: 134px; padding: 8px 13px; font-size: 12px; border-radius: 14px; }
+  .company .d1 { right: 250px; top: 22px; font-size: 8px; }
+
+  /* safe-zone overlay for the guide images */
+  .guide .zone { position: absolute; background: rgba(239,68,68,.35); border: 3px dashed #EF4444; color: #fff; font: 700 15px/1.2 Arial; display: grid; place-items: center; text-align: center; padding: 6px; }
+  .guide .photo { border-radius: 50%; }
+</style>
+</head>
+<body>
+<script>
+  const q = new URLSearchParams(location.search);
+  const v = q.get('v') || 'personal';
+  const guide = q.has('guide');
+  document.write(`
+  <div class="banner ${v} ${guide ? 'guide' : ''}">
+    <div class="grid"></div>
+    <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
+    
+    <div class="content">
+      <img class="logo" src="../../assets/images/askxpert-logo-white.png" alt="askXpert" />
+      <div class="tag">Your problem, <span>their expertise.</span></div>
+      ${v === 'personal'
+        ? '<div class="sub">Talk to trusted experts in astrology, career, legal, health, technology, finance &amp; relationships.</div><div class="modes">Chat <em>•</em> Audio call <em>•</em> Video call <em>•</em> Pay per minute</div>'
+        : '<div class="sub">Chat, audio or video call trusted experts. Pay only for the minutes you use.</div>'}
+    </div>
+    <div class="bubble b1"><b><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></svg></b>Career advice</div>
+    <div class="bubble b2"><b><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M7 21h10"/><path d="M5 7h14"/><path d="M5 7l-3 7a3.5 3.5 0 0 0 6 0z"/><path d="M19 7l-3 7a3.5 3.5 0 0 0 6 0z"/></svg></b>Legal help</div>
+    <div class="bubble b3"><b><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></b>Astrology</div>
+    ${guide && v === 'personal' ? '<div class="zone photo" style="left:40px;top:150px;width:330px;height:330px">Your profile photo<br>covers this area</div><div class="zone" style="right:0;top:0;width:110px;height:70px;font-size:12px">Edit icon</div>' : ''}
+    ${guide && v === 'company' ? '<div class="zone" style="left:24px;top:110px;width:150px;height:150px;border-radius:12px">Company logo<br>overlaps here</div>' : ''}
+  </div>`);
+</script>
+</body>
+</html>
