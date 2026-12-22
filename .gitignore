@@ -37,3 +37,7 @@ firebase-setup.js
 
 # typescript
 *.tsbuildinfo
+
+# Marketing website: kept locally, not in this repo
+/website/
+/askXpert-website.zip

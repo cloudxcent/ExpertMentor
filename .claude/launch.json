@@ -7,12 +7,6 @@
       "runtimeArgs": ["node_modules/expo/bin/cli", "start", "--web", "--port", "8081"],
       "env": { "TEMP": "F:\\em-preview-tmp\\tmp", "TMP": "F:\\em-preview-tmp\\tmp", "BROWSER": "none", "CI": "1", "NODE_OPTIONS": "--max-old-space-size=6144" },
       "port": 8081
-    },
-    {
-      "name": "website",
-      "runtimeExecutable": "node",
-      "runtimeArgs": ["F:\\em-preview-tmp\\static-server.js", "F:\\ExpertMentor\\website", "5500"],
-      "port": 5500
     }
   ]
 }
